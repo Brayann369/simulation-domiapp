@@ -1,0 +1,218 @@
+# Contratos de la API: endpoints REST propuestos
+
+Este documento traduce cada interfaz de `src/api/contratos.ts` a endpoints HTTP para el backend real. Las vistas y los stores solo conocen esas interfaces; hoy las implementa `src/mock/server/*` y mañana una implementación HTTP (`src/api/http/*`) con **las mismas firmas**. `src/api/index.ts` elegirá la implementación según `VITE_API_MODE` (`mock` | `http`).
+
+Los tipos de dominio (`Usuario`, `Servicio`, `Pedido`, `Rodamiento`…) están en `src/domain/types.ts` y viajan tal cual en JSON.
+
+## Convenciones
+
+| Tema | Regla |
+| --- | --- |
+| Base | `https://api.domiapp.co/v1` |
+| Formato | JSON UTF-8. Fechas como **milisegundos epoch** (`number`), igual que hoy (`en`, `creadoEn`, `venceEn`…). Dinero en **pesos enteros** (COP, sin decimales). |
+| Autenticación | `Authorization: Bearer <token>` (JWT de acceso de 15 min + token de renovación). El token reemplaza a `Sesion` en `sessionStorage`; en el celular se guarda en almacenamiento seguro (ver `migracion-movil.md`). |
+| Dispositivo | Encabezado `X-Device-Id` en todas las llamadas: con él se aplica RN-40 (un prestador, un celular) y se enrutan los SMS de prueba. |
+| Rol | El servidor decide qué ve cada quien a partir del token; **los filtros de privacidad son del servidor** (RN-22 sin celulares, RN-23 sin datos del prestador al terminar, el prestador nunca ve los códigos). |
+| Idempotencia | Las acciones `POST` que cambian estado aceptan `Idempotency-Key` (reintentos por mala señal no duplican aceptar, finalizar, pagar…). |
+| Paginación | Las listas que hoy devuelven todo (`historial`, `listar` notificaciones, `misQuejas`) aceptan `?limite=&antesDe=` (cursor por fecha). |
+| Tiempo real | Los cambios llegan por WebSocket (`eventos-tiempo-real.md`); tras un evento la app vuelve a pedir el recurso con estos endpoints. |
+
+### Errores
+
+Cuerpo de error único, que el cliente convierte en `ApiError(codigo, mensaje)` (`src/api/errores.ts`):
+
+```json
+{ "codigo": "codigo_invalido", "mensaje": "Código incorrecto. Revisa e inténtalo de nuevo." }
+```
+
+| `codigo` (`CodigoError`) | HTTP |
+| --- | --- |
+| `datos_invalidos`, `celular_invalido`, `politica_no_aceptada` | 400 |
+| `sin_sesion` | 401 |
+| `no_permitido`, `sin_verificar`, `celular_no_verificado` | 403 |
+| `no_encontrado`, `no_registrado` | 404 |
+| `celular_registrado`, `servicio_en_curso`, `ya_en_turno`, `fuera_de_turno`, `turno_incompleto`, `rodamiento_pendiente`, `nada_que_pagar` | 409 |
+| `codigo_invalido`, `codigo_vencido` | 422 |
+| `espera_reenvio` | 429 (con `Retry-After`) |
+| `red` | lo genera el cliente cuando no hay respuesta (sin HTTP) |
+| `almacenamiento_lleno` | solo existe en el mock (localStorage lleno) |
+
+En la tabla de cada módulo, la columna **Errores** lista los códigos propios de esa acción; `sin_sesion` y `red` aplican a todo lo que requiere sesión.
+
+---
+
+## `auth` · `AuthApi` (P01: CU-01..CU-08)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `enviarCodigo` | `POST /auth/codigo` | `{ celular }` | `{ reenviarEn }` | `celular_invalido`, `espera_reenvio` |
+| `verificarCodigo` | `POST /auth/codigo/verificar` | `{ celular, codigo }` | `204` | `codigo_invalido`, `codigo_vencido` |
+| `existeCelular` | `GET /auth/celulares/{celular}` | — | `{ existe, rol? }` | `celular_invalido` |
+| `registrarCliente` | `POST /auth/clientes` | `DatosRegistroCliente` | `Sesion` + tokens | `celular_no_verificado`, `celular_registrado`, `politica_no_aceptada`, `datos_invalidos` |
+| `registrarPrestador` | `POST /auth/prestadores` | `DatosRegistroPrestador` (fotos: ver *Archivos*) | `Sesion` + tokens | igual que cliente |
+| `iniciarSesion` | `POST /auth/sesiones` | `{ celular }` (requiere el código verificado) | `Sesion` + tokens | `celular_no_verificado`, `no_registrado` |
+| `iniciarSesionSocial` | `POST /auth/sesiones/social` | `{ proveedor: 'google' \| 'apple', idToken }` | `ResultadoSocial` | `datos_invalidos` |
+| `cuentasSociales` | — | solo mock (cuentas de prueba del selector simulado) | — | — |
+| `cuentasDemo` / `entrarComoDemo` | — | solo mock y entorno de pruebas | — | — |
+| `cerrarSesion` | `DELETE /auth/sesiones/actual` | — | `204` | — |
+| `estadoSesion` | — | local: lee el token guardado y el último `sesion:cerrada` recibido | — | — |
+| `usuarioActual` | `GET /yo` | — | `Usuario \| null` | — |
+
+Notas: con `proveedor: 'apple'` el backend valida el `identityToken` de Apple (RN-40, ver `migracion-movil.md`). Iniciar sesión como prestador en otro celular cierra la anterior y emite `sesion:cerrada` al dispositivo viejo.
+
+## `perfil` · `PerfilApi` (CU-02, CU-05)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `actualizarDatos` | `PATCH /yo` | `{ nombre?, correo?, foto? }` | `Usuario` | `datos_invalidos` |
+| `guardarDireccion` | `PUT /yo/direcciones/{id}` (crear: `POST /yo/direcciones`) | `DireccionGuardada` sin `id` | `Usuario` | `datos_invalidos` |
+| `eliminarDireccion` | `DELETE /yo/direcciones/{id}` | — | `Usuario` | `no_encontrado` |
+| `guardarContactoConfianza` | `PUT /yo/contacto-confianza` (quitar: `DELETE`) | `ContactoConfianza` | `Usuario` | `datos_invalidos` |
+| `solicitarVerificacion` | `POST /yo/verificacion` | `{ cedulaFoto, selfie }` | `Usuario` | `no_permitido` (ya verificado o en revisión) |
+| `actualizarDocumentos` | `PUT /yo/documentos` | `{ cedula?, vehiculo?, documentos[] }` | `Usuario` (vuelve a revisión, CU-10) | `datos_invalidos` |
+
+## `geo` · `GeoApi`
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `municipios` | `GET /municipios` | — | `Municipio[]` | — |
+| `buscarDirecciones` | `GET /direcciones?texto=&municipioId=` | — | `Direccion[]` | — |
+| `describirPunto` | `GET /geo/punto?lat=&lng=` | — | `{ texto, municipioId, fueraDelPueblo }` | — |
+| `prestadoresDisponibles` | `GET /prestadores/disponibles?municipioId=` | — | `PrestadorEnMapa[]` (posición redondeada, sin identidad) | — |
+
+## `trabajo` · `TrabajoApi` (P02: CU-12..CU-15, CU-52)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `resumen` | `GET /prestador/trabajo` | — | `ResumenTrabajo` | `no_permitido` (no es prestador) |
+| `iniciarTurno` | `POST /prestador/turno` | — | `ResumenTrabajo` | `rodamiento_pendiente`, `ya_en_turno` |
+| `terminarTurno` | `DELETE /prestador/turno` | `{ aceptaRetardo? }` | `ResumenTrabajo` | `servicio_en_curso`, `fuera_de_turno`, `turno_incompleto` |
+| `activar` | `PUT /prestador/activo` | `{ activo }` | `ResumenTrabajo` | `rodamiento_pendiente` |
+
+Mientras está en turno o activo, el prestador envía su ubicación por el WebSocket (`ubicacion:prestador`), no por REST.
+
+## `rodamiento` · `RodamientoApi` (P09: CU-50, CU-51)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `resumen` | `GET /prestador/rodamiento` | — | `ResumenRodamiento` | — |
+| `pagar` | `POST /prestador/rodamiento/pagos` | `{ comprobante }` (archivo) | `ResumenRodamiento` | `nada_que_pagar` |
+
+## `servicios` · `ServiciosApi` (P03, P04, P05, P07, P08)
+
+Recurso: `/servicios/{id}`. Toda respuesta `VistaServicio` ya viene filtrada para quien mira (`soy`, `puede`, `puedeV6`, `puedeV8`).
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `cotizar` | `POST /servicios/cotizacion` | `SolicitudServicio` | `Cotizacion` | `datos_invalidos` |
+| `solicitar` | `POST /servicios` | `SolicitudServicio` | `VistaServicio` (estado `buscando`, con los dos códigos para el cliente) | `no_permitido`, `servicio_en_curso`, `sin_verificar` |
+| `activo` | `GET /servicios/activo` | — | `VistaServicio \| null` (204 si no hay) | — |
+| `obtener` | `GET /servicios/{id}` | — | `VistaServicio` | `no_encontrado` |
+| `historial` | `GET /servicios?limite=&antesDe=` | — | `VistaServicio[]` | — |
+| `programados` | `GET /servicios/programados` | — | `VistaServicio[]` | — |
+| **Cliente** | | | | |
+| `otraRonda` | `POST /servicios/{id}/otra-ronda` | `{ seguir }` | `VistaServicio` | `no_permitido` |
+| `cancelar` | `POST /servicios/{id}/cancelacion` | — | `ResultadoCancelacion` | `no_permitido` |
+| `responderPrecio` | `POST /servicios/{id}/precio/respuesta` | `{ acepta }` | `VistaServicio` | `no_permitido` |
+| `calificarPrestador` | `POST /servicios/{id}/calificacion` | `Omit<Calificacion,'en'>` | `204` | `no_permitido` (ya calificó) |
+| `responsablesDisponibles` | `GET /responsables?lat=&lng=` | — | `ResponsableDisponible[]` (máx. 5) | — |
+| `elegirResponsable` | `PUT /servicios/{id}/responsable` | `{ prestadorId }` | `VistaServicio` | `no_permitido` |
+| **Prestador** | | | | |
+| `ofertaActual` | `GET /prestador/oferta` | — | `OfertaServicio \| null` | — |
+| `aceptar` | `POST /servicios/{id}/aceptacion` | — | `VistaServicio` | `no_encontrado` (la oferta venció) |
+| `rechazar` | `POST /servicios/{id}/rechazo` | — | `204` | `no_encontrado` |
+| `proponerPrecio` | `POST /servicios/{id}/precio` | `{ valor }` | `VistaServicio` | `datos_invalidos`, `no_permitido` |
+| `marcarLlegada` | `POST /servicios/{id}/llegada` | — | `VistaServicio` | `no_permitido` |
+| `validarCodigo` | `POST /servicios/{id}/codigo` | `{ codigo }` | `VistaServicio` | `codigo_invalido` |
+| `reportarFaltaCodigo` | `POST /servicios/{id}/falta-codigo` | — | `VistaServicio` (pasa a `archivado`) | `no_permitido` |
+| `finalizar` | `POST /servicios/{id}/finalizacion` | — | `VistaServicio` | `no_permitido` |
+| `cancelarComoPrestador` | `POST /servicios/{id}/cancelacion-prestador` | `{ motivo: 'nadie_aparecio' \| 'otro' }` | `204` | `no_permitido` |
+| `calificarCliente` | `POST /servicios/{id}/calificacion-cliente` | `Omit<Calificacion,'en'\|'aspectos'>` | `204` | `no_permitido` |
+| `actualizarCompras` | `PATCH /servicios/{id}/compras` | `{ items: [{ id, comprado?, precio?, noHabia? }] }` | `VistaServicio` | `no_permitido` |
+| `subirComprobante` | `POST /servicios/{id}/comprobante` | `{ foto, total }` | `VistaServicio` | `no_permitido` (pasa el tope sin transferencia) |
+| `acordarTransferencia` | `POST /servicios/{id}/transferencia-acordada` | — | `VistaServicio` | `no_permitido` |
+| `subirFotoEntrega` | `POST /servicios/{id}/foto-entrega` | `{ foto }` | `VistaServicio` | `no_permitido` |
+| `devolverNino` | `POST /servicios/{id}/devolucion` | — | `VistaServicio` | `no_permitido` |
+| **Ambos** | | | | |
+| `llamar` | `POST /servicios/{id}/llamadas` | — | `{ conectada }` + datos de la llamada enmascarada (ver `migracion-movil.md`) | `no_permitido` |
+| `emergencia` | `POST /servicios/{id}/emergencias` | `{ punto }` (ubicación actual) | `{ contactoAvisado }` | `no_permitido` |
+
+## `chat` · `ChatApi` (CU-28, RN-21)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `mensajes` | `GET /servicios/{id}/mensajes` (marca leídos) | — | `MensajeChat[]` | `no_permitido` (chat oculto) |
+| `enviar` | `POST /servicios/{id}/mensajes` | `{ texto?, foto?, punto? }` | `MensajeChat` | `no_permitido`, `datos_invalidos` |
+
+## `negocios` · `NegociosApi` (P06: CU-35, CU-55, CU-56, CU-69, CU-71)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `categorias` | `GET /negocios/categorias` | — | `string[]` | — |
+| `listar` | `GET /negocios?alcance=&municipioId=&categorias=a,b&texto=` | — | `ResumenNegocio[]` | — |
+| `obtener` | `GET /negocios/{id}` | — | `DetalleNegocio` | `no_encontrado` |
+| `marcarFavorito` | `PUT /yo/favoritos/{negocioId}` (quitar: `DELETE`) | — | `204` | `no_encontrado` |
+| `favoritos` | `GET /yo/favoritos` | — | `ResumenNegocio[]` | — |
+| `resenar` | `POST /pedidos/{pedidoId}/resena` | `{ estrellas, texto? }` | `204` | `no_permitido` (ya reseñó o no entregado) |
+| `rutas` | `GET /rutas` | — | `RutaVista[]` | — |
+
+## `pedidos` · `PedidosApi` (CU-36..CU-40, CU-70)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `enviar` | `POST /pedidos` | `{ negocioId, items[], textoLibre?, notas?, rutaId? }` | `VistaPedido` | `no_permitido` (cerrado, sin ruta, sin cupos), `datos_invalidos` |
+| `obtener` | `GET /pedidos/{id}` | — | `VistaPedido` | `no_encontrado` |
+| `mios` | `GET /pedidos` | — | `VistaPedido[]` | — |
+| `definirEntrega` | `PUT /pedidos/{id}/entrega` | `{ destino, formaPago }` | `VistaPedido` | `no_permitido` |
+| `subirComprobante` | `POST /pedidos/{id}/comprobante` | `{ foto }` | `VistaPedido` | `no_permitido` |
+| `cancelar` | `POST /pedidos/{id}/cancelacion` | — | `VistaPedido` | `no_permitido` (ya hay domiciliario) |
+| `responderPropuestaRuta` | `POST /pedidos/{id}/propuesta-ruta` | `{ acepta }` | `VistaPedido` | `no_permitido` |
+
+## `chatNegocio` · `ChatNegocioApi` (CU-30)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `chats` | `GET /chats-negocio` | — | `ResumenChatNegocio[]` | — |
+| `mensajes` | `GET /chats-negocio/{negocioId}/mensajes` (crea el chat y marca leídos) | — | `MensajeNegocio[]` | `no_encontrado` |
+| `enviar` | `POST /chats-negocio/{negocioId}/mensajes` | `{ texto?, foto?, punto? }` | `MensajeNegocio` | `datos_invalidos` |
+
+## `moderacion` · `ModeracionApi` (V8: CU-57..CU-61)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `bloquearPrestador` | `POST /servicios/{servicioId}/bloqueo` | `{ motivo? }` | `204` | `no_permitido` (ya bloqueado o sin prestador) |
+| `desbloquear` | `DELETE /yo/bloqueados/{prestadorId}` | — | `204` | `no_encontrado` |
+| `bloqueados` | `GET /yo/bloqueados` | — | `BloqueoVista[]` (sin datos del prestador, RN-23) | — |
+| `presentarQueja` | `POST /quejas` | `{ servicioId? \| pedidoId?, categoria, descripcion, foto? }` | `QuejaVista` | `no_permitido` (ya se quejó de ese servicio), `datos_invalidos` |
+| `misQuejas` | `GET /quejas` | — | `QuejaVista[]` | — |
+| `quejasRecibidas` | `GET /prestador/quejas?mes=AAAA-MM` | — | `{ delMes, maximo, lista }` | `no_permitido` |
+| `casos` | `GET /casos` | — | `CasoAtencion[]` | — |
+
+## `notificaciones` · `NotificacionesApi` (V8)
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `listar` | `GET /notificaciones?limite=50` | — | `Notificacion[]` | — |
+| `sinLeer` | `GET /notificaciones/sin-leer` | — | `{ total }` → `number` | — |
+| `marcarLeidas` | `POST /notificaciones/leidas` | `{ ids? }` (sin ids: todas) | `204` | — |
+| `preferencias` | `GET /yo/preferencias-notificacion` | — | `PreferenciasNotificacion` | — |
+| `guardarPreferencias` | `PUT /yo/preferencias-notificacion` | `PreferenciasNotificacion` | `204` | `datos_invalidos` |
+| *(nuevo)* registrar push | `PUT /yo/dispositivos/{deviceId}` | `{ plataforma: 'android' \| 'ios', tokenPush }` | `204` | — |
+
+## `tiempoReal` y `reloj`
+
+- `tiempoReal.escuchar` se implementa con el WebSocket `wss://api.domiapp.co/v1/tiempo-real` (detalle en `eventos-tiempo-real.md`).
+- `reloj.ahora` deja de ser simulado: `Date.now()` corregido con el desfase que manda el servidor al conectar (`{ tipo: 'hola', ahora }`), para que los conteos de 30 s, 3 min y 5 min coincidan en los dos teléfonos.
+
+## Archivos (fotos y comprobantes)
+
+Hoy las fotos viajan como `data:` JPEG comprimido (`platform/camera.ts`, 640 px, calidad 0,6). En el backend:
+
+1. `POST /archivos` con `multipart/form-data` (`tipo`: `documento` | `selfie` | `comprobante` | `factura` | `recibo` | `entrega` | `chat` | `queja` | `carga`) → `{ id, url }` (URL firmada y temporal).
+2. Los cuerpos de arriba envían el `id` del archivo en el mismo campo donde hoy va el `data:` (`foto`, `comprobante`, `cedulaFoto`…).
+
+Los documentos de identidad y las fotos de niños (CU-34) se guardan cifrados y con acceso solo del administrador y de las partes del servicio.
+
+## Fuera de la app (administrador y negocio)
+
+Las acciones que hoy hace `/sim` (`src/mock/server/admin.ts`) pasan a un panel web propio con su API bajo `/admin/*` y `/negocio/*` (aprobar registros, confirmar pagos, suspender, reabrir chat, resolver casos, confirmar pedidos, pedir domiciliario). No forman parte de este contrato.

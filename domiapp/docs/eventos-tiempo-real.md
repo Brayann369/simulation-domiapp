@@ -1,0 +1,64 @@
+# Eventos en tiempo real: del bus simulado al WebSocket
+
+## Hoy (simulación)
+
+Cada pestaña es un teléfono. `src/mock/bus.ts` reparte eventos con `BroadcastChannel('domiapp')` entre pestañas del mismo navegador, y `src/mock/index.ts` los traduce a los `EventoTiempoReal` del contrato (`src/api/contratos.ts`), que son lo único que ven las vistas:
+
+| Evento del bus (`EventoBus`) | Quién lo emite | Carga | Se entrega a la app como |
+| --- | --- | --- | --- |
+| `db` | `mock/db.ts` después de cada escritura (`escribir`/`mutar`) y al reiniciar | — | `{ tipo: 'cambio' }` a todas las pestañas |
+| `usuario:actualizado` | `avisarUsuario()` en `mock/server/util.ts` (aprobaciones, suspensión, notificaciones, preferencias…) | `usuarioId` | `{ tipo: 'cambio' }` |
+| `sms` | `auth.enviarCodigo` | `deviceId`, `celular`, `codigo` | `{ tipo: 'sms', celular, codigo }` solo al teléfono que lo pidió (banner de SMS simulado) |
+| `sesion:cerrada` | `auth` al abrir sesión de un prestador en otro celular y `/sim` (RN-40) | `usuarioId`, `deviceId`, `motivo` | `{ tipo: 'sesion:cerrada', motivo }` solo al teléfono anterior |
+| `bitacora` | servidor simulado | — | no llega a la app (solo `/sim`) |
+
+Con `cambio` la app vuelve a pedir lo que muestra (`useDatos`, `sesion.refrescar()`, preferencias de aviso en `App.vue`). Es grueso a propósito: simple y siempre correcto, pero en producción sería demasiado tráfico.
+
+## Mañana (WebSocket)
+
+- Conexión: `wss://api.domiapp.co/v1/tiempo-real?token=<jwt>` (o el token en el primer mensaje). Encabezado/parámetro `deviceId` para RN-40.
+- Mensajes JSON `{ tipo, ...carga, en }` (`en` = hora del servidor en ms). El servidor solo manda a cada usuario lo suyo (por `usuarioId` y, en los dirigidos al teléfono, por `deviceId`).
+- Al conectar: `{ tipo: 'hola', ahora }` para sincronizar el reloj (`reloj.ahora`).
+- Latido cada 25 s (`ping`/`pong`); al reconectar, la app hace un `GET` de lo que tenga en pantalla porque pudo perder eventos (no hay reenvío garantizado).
+- Con la app cerrada o en segundo plano los avisos importantes llegan por **push** (FCM/APNs) con la misma `Notificacion` (ver `migracion-movil.md`).
+
+### Eventos servidor → app
+
+El evento `cambio` se divide en eventos por recurso. La implementación HTTP de `TiempoRealApi` puede seguir emitiendo `{ tipo: 'cambio' }` hacia las vistas actuales (compatibilidad) y, poco a poco, exponer los finos.
+
+| Evento | Carga | A quién | Reemplaza / para qué |
+| --- | --- | --- | --- |
+| `hola` | `ahora` | quien se conecta | sincronizar el reloj |
+| `sms` | `celular`, `codigo` | solo en entornos de prueba; en producción el SMS es real | `sms` |
+| `sesion:cerrada` | `motivo` | `deviceId` anterior del prestador | `sesion:cerrada` (RN-40) |
+| `usuario:actualizado` | `usuario: Usuario` | el usuario | aprobación, rechazo, verificación, suspensión y su fin (CU-10, CU-11, CU-60) |
+| `oferta:nueva` | `oferta: OfertaServicio` | el prestador | pantalla completa con 30 s (CU-21, RN-28) |
+| `oferta:retirada` | `servicioId`, `motivo: 'vencida' \| 'tomada' \| 'cancelada'` | el prestador | cerrar la oferta |
+| `servicio:actualizado` | `vista: VistaServicio` (ya filtrada para quien recibe) | cliente(s) y prestador del servicio | estados, llegada (CU-23), códigos validados, precio propuesto (CU-19), cancelaciones, chat reabierto (CU-31) |
+| `ubicacion:prestador` | `servicioId`, `punto`, `rumbo?`, `en` | el cliente del servicio | mover el marcador; reemplaza la animación con `recorrido` |
+| `busqueda:otra-ronda` | `servicioId`, `preguntaHasta` | el cliente | CU-66 |
+| `chat:mensaje` | `servicioId`, `mensaje: MensajeChat` | la otra parte | CU-28 |
+| `chat-negocio:mensaje` | `negocioId`, `mensaje: MensajeNegocio` | el cliente | CU-30 |
+| `pedido:actualizado` | `vista: VistaPedido` | el cliente | confirmación del negocio, pago, domiciliario (CU-37..CU-40) |
+| `ruta:actualizada` | `ruta: RutaVista` | clientes con pedido en la ruta | cupos, mínimo, salida (CU-69, CU-70) |
+| `trabajo:actualizado` | `resumen: ResumenTrabajo` | el prestador | retardos, vuelta a la fila (RN-42) |
+| `rodamiento:actualizado` | `resumen: ResumenRodamiento` | el prestador | rodamiento generado, pago confirmado o rechazado (CU-50, CU-51) |
+| `notificacion:nueva` | `notificacion: Notificacion`, `sinLeer` | el usuario | centro de notificaciones y campana; sonido/vibración según preferencias |
+| `queja:actualizada` | `queja: QuejaVista` | autor y, si es prestador, el afectado | CU-58, CU-59, RN-25 |
+| `caso:actualizado` | `caso: CasoAtencion` | el usuario del caso | CU-61 |
+| `mapa:prestadores` | `PrestadorEnMapa[]` | clientes en Inicio (suscripción por municipio) | marcadores del mapa, cada 15 s |
+
+### Eventos app → servidor
+
+| Evento | Carga | Quién | Notas |
+| --- | --- | --- | --- |
+| `ubicacion` | `punto`, `precision`, `rumbo?`, `en` | prestador en turno o activo | cada 5–10 s en servicio, cada 30 s esperando; en segundo plano lo manda el servicio de ubicación nativo |
+| `presencia` | — | cualquier usuario con sesión | hoy `mock/presencia.ts` (latido de 5 s que impide que los bots actúen por un usuario real); en producción basta con la conexión abierta |
+| `suscribir` / `desuscribir` | `canal` (`servicio:{id}`, `mapa:{municipioId}`) | la pantalla que lo necesita | para no mandar ubicaciones a quien no está mirando |
+| `pong` | — | todos | latido |
+
+Todo lo que cambia datos (aceptar, validar código, enviar mensaje…) sigue yendo por REST (`contratos-api.md`): el WebSocket solo avisa.
+
+## Qué desaparece con el backend
+
+`mock/lider.ts` (pestaña líder con `navigator.locks`), el Temporizador y los bots (`mock/bots/*`) pasan a ser trabajos del servidor: vencimiento de ofertas (30 s), rondas de búsqueda (5 min), espera de RN-31 (3 min), rodamiento diario, vencimiento de retardos y fin de suspensiones.

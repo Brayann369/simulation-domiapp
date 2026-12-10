@@ -1,0 +1,116 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+
+/*
+ * Tokens de diseño de DomiApp.
+ * Contraste (WCAG 2.1 AA, revisado en V8): texto normal >= 4.5:1, texto grande e íconos >= 3:1.
+ * - marca-500 (#c94a0e) con texto blanco: 4.7:1. marca-600: 6.0:1. marca-700 sobre marca-50: 7:1.
+ * - marca-400 (#f26b1d) es el naranja vivo del logo: solo para rellenos decorativos, nunca con texto
+ *   blanco encima (3.0:1).
+ * - stone-400 (#736c66) sobre blanco 5.2:1 y sobre stone-100 4.7:1; stone-500 (#5f5954) 6.9:1.
+ * - exito 5.5:1, alerta 5.0:1 y peligro 6.3:1 con texto blanco (y sobre sus fondos -50).
+ */
+@theme {
+  --color-marca-50: #fff4ec;
+  --color-marca-100: #ffe4d1;
+  --color-marca-200: #ffc59f;
+  --color-marca-300: #ff9f63;
+  --color-marca-400: #f26b1d;
+  --color-marca-500: #c94a0e;
+  --color-marca-600: #ad3e0c;
+  --color-marca-700: #8f3410;
+  --color-marca-800: #762d12;
+  --color-marca-900: #5f2612;
+  --color-tinta: #1d2230;
+  --color-exito: #047857;
+  --color-alerta: #b45309;
+  --color-peligro: #be123c;
+  --color-stone-400: #736c66;
+  --color-stone-500: #5f5954;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --radius-tarjeta: 1.25rem;
+  --shadow-tarjeta: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.06);
+  --shadow-hoja: 0 -8px 30px rgb(0 0 0 / 0.12);
+  --ancho-movil: 430px;
+}
+
+@utility pt-seguro {
+  padding-top: max(env(safe-area-inset-top), 0px);
+}
+@utility pb-seguro {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+}
+@utility contenedor-movil {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--ancho-movil);
+}
+@utility tarjeta {
+  border-radius: var(--radius-tarjeta);
+  background: white;
+  box-shadow: var(--shadow-tarjeta);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Por defecto un fieldset no se encoge (min-width: min-content) y desborda en 360 px */
+  fieldset {
+    min-width: 0;
+  }
+  body {
+    @apply bg-stone-300 font-sans text-tinta antialiased;
+    overscroll-behavior-y: none;
+  }
+  /* 16 px evita que iOS haga zoom al enfocar un campo */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  button {
+    cursor: pointer;
+  }
+  /* Foco visible y consistente solo con teclado o lector (no al tocar). Doble anillo para que
+     se vea igual sobre fondos claros, oscuros y naranja. */
+  :focus-visible {
+    outline: 3px solid var(--color-marca-600);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px white;
+  }
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+/* Movimiento reducido: sin animaciones ni transiciones largas en toda la app. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Texto solo para lectores de pantalla (equivale a sr-only, para usar fuera de Tailwind). */
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.leaflet-container {
+  font-family: inherit;
+}

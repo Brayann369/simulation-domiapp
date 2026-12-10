@@ -1,0 +1,78 @@
+# Cambios
+
+## v0.8.0: Fase 5, V8 (moderación, historial y preparación para celular)
+- Actividad con filtros por tipo y estado; detalle con la línea de tiempo del servicio, sin datos del prestador (RN-23).
+- Bloquear a un domiciliario y desbloquearlo; el motor de asignación nunca más se lo ofrece (CU-57, RN-24).
+- Quejas con categoría, descripción y foto, con su estado y respuesta; el domiciliario también puede quejarse de un cliente (CU-58, CU-26 2a).
+- Domiciliario: quejas del mes (x de 6) con las automáticas, aviso de evaluación al llegar a 6, e historial por día con lo cobrado (CU-59, RN-25, RN-30).
+- Casos en atención al cliente visibles para el usuario, y chat reabierto por reclamo (CU-61, CU-31).
+- Centro de notificaciones con campana y preferencias de sonido y vibración (la emergencia vibra siempre).
+- Simulador: sección Moderación (responder quejas, resolver casos, reabrir y cerrar chats, suspender al llegar a 6).
+- Accesibilidad AA: el naranja de botones pasa a un tono más oscuro (#c94a0e) y los grises de texto también; foco visible, movimiento reducido, regiones vivas en los avisos.
+- Aviso sin conexión, componentes de error con "Reintentar", PWA instalable y código separado por partes (el mapa se carga aparte).
+- Pruebas: 149 unitarias, reglas de negocio con 100 % de líneas, y 3 de punta a punta con Playwright (una con dos teléfonos).
+- Documentos para la migración: contratos de API, eventos en tiempo real y paso a celular; README con cuentas de prueba.
+- Corregido: en algunas pantallas de la V7 no salía el botón Volver.
+
+## v0.7.0: Fase 4, V7 (pedidos a negocios y rutas compartidas)
+- Negocios: mi municipio, otro municipio o pueblos cercanos; categorías, búsqueda, abierto o cerrado según el reloj e insignia de ruta. Los de otros municipios solo aparecen con una ruta abierta hacia el del cliente (CU-35, CU-71, RN-38, RN-43).
+- Perfil del negocio con catálogo por secciones, reseñas y favorito; carrito con notas o pedido escrito a mano (CU-36, CU-56).
+- Chat persistente con el negocio y tarjetas de pedido; el negocio confirma productos y total o avisa si falta algo (CU-30, CU-37).
+- Forma de pago de RN-16: transferir todo, transferir el pedido o todo contraentrega; datos de la cuenta, comprobante y "pago no aparece" (CU-38, CU-39).
+- El negocio pide domiciliario ya o programado. El domiciliario ve el negocio, lo que adelanta (con el aviso de más de $100.000) y lo que cobra; el código de recogida se lo da el negocio (CU-40, RN-41).
+- Rutas compartidas: precio fijo por pedido, salida, hora límite y cupos; cierre con y sin mínimo; servicio con varias entregas, un código por parada y comisión de $400 (CU-69, CU-70, RN-44, RN-45, RN-17).
+- Reseña del negocio después del pedido, favoritos, y chats y pedidos en Actividad (CU-55).
+- Simulador: sección Negocios (confirmar, falta un producto, confirmar pago, pago no aparece, pedir domiciliario ya o programado, cerrar ruta, salir ya) y escenarios nuevos.
+- Corregido: el formulario de entrega y pago seguía abierto después de confirmarlo; ahora se ve un resumen con "Cambiar".
+- Corregido: el seguimiento repetía el nombre del negocio en el punto de recogida, y textos como "Faltan 1 pedido" o "6:00 p. m..".
+
+## v0.6.0: Fase 4, V6 (llevar personas, mandados y acarreos)
+- Llevarme: solo clientes verificados y solo código de recogida (CU-32, RN-26).
+- Traslado de un niño: el cliente elige un domiciliario responsable (★ 4,5 o más, en turno). Si no acepta, elige otro; sin responsables no deja seguir. Foto de la entrega obligatoria y devolución a quien lo envió si nadie lo recibe a los 3 min (CU-33, CU-34, CU-47, RN-12).
+- Botón de emergencia en los traslados (mantener 2 s): alerta al administrador con la ubicación, avisa al contacto de confianza y ofrece llamar al 123 (CU-64, RN-37).
+- Mandado de compras: lista con renglones, lugares opcionales, tarifa de $4.000 a $10.000, "no había", tope de adelanto de $100.000 con transferencia acordada y foto de la factura en lugar del código de recogida (CU-43, CU-46, CU-65, RN-15, RN-35).
+- Pago de servicios o consignación con responsable: recoge el dinero, paga, sube el recibo y vuelve donde el cliente (CU-45).
+- Acarreo: solo conductores de carga, 10 min de búsqueda, carga con tamaño y foto, precio por acordar desde $12.000 y códigos al cargar y al descargar (CU-48).
+- Simulador: escenarios "Compra de más de $100.000" y "Nadie recibe al niño", alertas de emergencia y detalle por tipo de servicio.
+- Corregido: la lista de compras se salía de la pantalla a 360 px (los fieldset no se encogían).
+- Corregido: con un cliente real, el bot domiciliario se quedaba esperando la transferencia de una compra grande.
+- Corregido: el domiciliario seguía viendo "Esperando a que salgan" después de validar el código de entrega.
+
+## v0.5.0: Fase 3, V4 + V5 (núcleo del servicio)
+- Cliente: pedir la recogida de un paquete. Origen y destino por búsqueda, ubicación, direcciones guardadas o mapa. Tarifa o "por acordar", forma de pago y dos códigos (CU-17, CU-18, CU-44, CU-49, RN-09, RN-13, RN-34).
+- Búsqueda de prestador: el domiciliario en turno más cercano recibe la oferta por 30 s; si no responde, cuenta como rechazo y pasa al siguiente. Ronda de 5 min y pregunta de otra ronda de 3 min (CU-20, CU-22, CU-66, RN-28, RN-29, RN-42).
+- Prestador: oferta a pantalla completa con sonido; servicio en curso con mapa, llegada, espera de 3 min, teclado del código, falta de código, precio por acordar, cobrar y finalizar, y cancelar (CU-21, CU-24, CU-25, CU-26, CU-19, CU-67, RN-30, RN-31).
+- Seguimiento con el marcador moviéndose según el reloj simulado, aviso con sonido al llegar, chat temporal con fotos y ubicación, y llamada simulada sin números (CU-23, CU-28, CU-29, RN-21, RN-22).
+- Cancelar del cliente con el mensaje de RN-32 y compensación de $500; calificaciones de los dos lados; al terminar no se ven datos del otro (CU-27, CU-53, CU-54, RN-23).
+- Bots que actúan por el cliente o el prestador cuando nadie usa esa cuenta, y escenarios en el simulador: nadie acepta, prestador cancela, falta el código, nadie aparece, precio sin acuerdo.
+- Corregido: el teclado del código no validaba al escribir el cuarto dígito.
+
+## v0.3.0: Fase 2, V3 (turnos, retardos y rodamiento)
+- Domiciliario: iniciar y terminar turno, cronómetro y avance hacia las 3 h mínimas. Al terminar antes, aviso y 30 min de retardo (CU-12, CU-13, CU-14).
+- Saldo de retardo de máximo 60 min. Espera de 5 o 10 min al volver a la fila, que se descuenta del saldo y vence a los 7 días. Desde el tercer rechazo del día, 10 min por rechazo (RN-42, RN-06, CU-16).
+- Conductor de carga: activarse y desactivarse sin turno mínimo ni retardos (CU-15).
+- Rodamiento: cierre diario a la medianoche del reloj simulado con $200 por servicio, $400 por ruta compartida, −$500 por viaje perdido y saldo a favor; periodo gratis de 60 días (CU-50, RN-03, RN-46, RN-32).
+- Pagar rodamiento con los datos de la cuenta y foto del comprobante. Sin pagarlo no se puede iniciar turno ni activarse (CU-51, CU-52).
+- Ganancias: estado del rodamiento, lo que lleva hoy, historial con desglose por día y lo cobrado a clientes.
+- Simulador: periodo gratis, confirmar o rechazar pagos, sumar rechazos y retardo. Datos sembrados con un domiciliario con deuda y otro con saldo de retardo.
+- Corregido: con una cuenta suspendida, abrir `/sim` desde la barra de direcciones llevaba a la pantalla de suspensión.
+
+## v0.2.0: Fase 1, V2 (cuentas, registro y verificación)
+- Registro del cliente con código SMS simulado, política de datos y nivel básico (CU-01, CU-03).
+- Iniciar sesión con celular, Google o Apple simulados; cuentas de prueba en desarrollo (CU-04).
+- Verificación de identidad con cédula y selfie, aprobada o rechazada con motivo desde el simulador (CU-02, CU-10).
+- Perfil: datos, direcciones guardadas con búsqueda y mapa, contacto de confianza (CU-05).
+- Registro del domiciliario y del conductor de carga en 7 pasos, con validación de placa y documentos (CU-06, CU-07, CU-08).
+- Pantalla de pendiente con el estado de cada documento y reenvío de los rechazados.
+- Sesión única del prestador por teléfono (RN-40) y pantalla de cuenta suspendida (RN-25).
+- Simulador: aprobar y rechazar, marcar responsables (CU-11), suspender, auto-aprobar.
+- Corregido: guardar una dirección elegida en el mapa fallaba porque el punto era un objeto reactivo de Vue.
+
+## v0.1.0: Fase 1, V1 (base, diseño móvil y simulador)
+- Proyecto Vue 3 + TypeScript + Tailwind v4 + Pinia + Vue Router, solo formato móvil (máximo 430 px, áreas seguras).
+- Componentes base y catálogo en `/design`.
+- Tipos del dominio y constantes de las 47 reglas de negocio en `domain/config.ts`.
+- Datos sembrados: 4 municipios, unas 45 direcciones, 4 clientes, 12 domiciliarios, 3 conductores de carga y 10 negocios.
+- Servidor simulado en `localStorage` compartido entre pestañas, con latencia, reloj acelerable y una sola pestaña líder.
+- Contratos en `api/` que la versión real implementará con las mismas firmas.
+- Panel de simulación `/sim`: reloj, entrar como, bitácora, reinicio.

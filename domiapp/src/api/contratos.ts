@@ -1,0 +1,756 @@
+// Contratos de la API. Las vistas y stores solo conocen estas interfaces; hoy las implementa
+// mock/server y mañana una implementación HTTP con las mismas firmas.
+import type {
+  EntregaRuta,
+  EstadoRuta,
+  FormaPagoPedido,
+  MensajeNegocio,
+  Negocio,
+  Pedido,
+  Producto,
+  Resena,
+  RutaCompartida,
+  ContactoConfianza,
+  Direccion,
+  DireccionGuardada,
+  Calificacion,
+  FormaPago,
+  MensajeChat,
+  Municipio,
+  Recorrido,
+  Servicio,
+  SubtipoMandado,
+  TipoServicio,
+  Prestador,
+  Punto,
+  Rodamiento,
+  Rol,
+  Sesion,
+  TipoDocumento,
+  TipoPrestador,
+  TipoVehiculo,
+  Usuario,
+  Vehiculo,
+} from '@/domain/types'
+
+export type ProveedorSocial = 'google' | 'apple'
+
+export interface DatosRegistroCliente {
+  nombre: string
+  celular: string
+  correo?: string
+  aceptaPolitica: boolean
+  social?: { proveedor: ProveedorSocial; cuenta: string }
+}
+
+export interface DocumentoSubido {
+  tipo: TipoDocumento
+  foto: string
+}
+
+export interface DatosRegistroPrestador {
+  tipo: TipoPrestador
+  nombre: string
+  cedula: string
+  celular: string
+  correo?: string
+  foto: string
+  vehiculo: Vehiculo
+  documentos: DocumentoSubido[]
+}
+
+export type ResultadoSocial =
+  | { tipo: 'sesion'; sesion: Sesion }
+  | { tipo: 'requiere_registro'; nombre: string; cuenta: string; proveedor: ProveedorSocial }
+
+export interface CuentaDemo {
+  usuarioId: string
+  etiqueta: string
+  nombre: string
+  rol: Rol
+}
+
+export interface EstadoSesion {
+  sesion: Sesion | null
+  /** true si la sesión de esta pestaña se cerró porque el prestador entró desde otro celular. */
+  cerradaPorOtroCelular: boolean
+}
+
+export interface AuthApi {
+  /** CU-03: envía el código por SMS. Devuelve cuándo se puede pedir otro. */
+  enviarCodigo(celular: string): Promise<{ reenviarEn: number }>
+  verificarCodigo(celular: string, codigo: string): Promise<void>
+  existeCelular(celular: string): Promise<{ existe: boolean; rol?: Rol }>
+  /** CU-01 */
+  registrarCliente(datos: DatosRegistroCliente): Promise<Sesion>
+  /** CU-06 / CU-07 */
+  registrarPrestador(datos: DatosRegistroPrestador): Promise<Sesion>
+  /** CU-04 con celular: requiere haber verificado el código. */
+  iniciarSesion(celular: string): Promise<Sesion>
+  /** CU-04 con Google o Apple. */
+  iniciarSesionSocial(proveedor: ProveedorSocial, cuenta: string): Promise<ResultadoSocial>
+  cuentasSociales(proveedor: ProveedorSocial): Promise<readonly { id: string; nombre: string }[]>
+  cuentasDemo(): Promise<CuentaDemo[]>
+  entrarComoDemo(usuarioId: string): Promise<Sesion>
+  cerrarSesion(): Promise<void>
+  estadoSesion(): EstadoSesion
+  usuarioActual(): Promise<Usuario | null>
+}
+
+export interface PerfilApi {
+  /** CU-05 */
+  actualizarDatos(cambios: { nombre?: string; correo?: string; foto?: string }): Promise<Usuario>
+  guardarDireccion(dir: Omit<DireccionGuardada, 'id'> & { id?: string }): Promise<Usuario>
+  eliminarDireccion(id: string): Promise<Usuario>
+  guardarContactoConfianza(contacto: ContactoConfianza | null): Promise<Usuario>
+  /** CU-02 */
+  solicitarVerificacion(fotos: { cedulaFoto: string; selfie: string }): Promise<Usuario>
+  /** CU-05 paso 3 / reenvío tras rechazo: la cuenta vuelve a revisión (CU-10). */
+  actualizarDocumentos(cambios: {
+    cedula?: string
+    vehiculo?: Vehiculo
+    documentos: DocumentoSubido[]
+  }): Promise<Usuario>
+}
+
+export interface PrestadorEnMapa {
+  id: string
+  rol: TipoPrestador
+  vehiculo: TipoVehiculo
+  punto: Punto
+}
+
+export interface GeoApi {
+  municipios(): Promise<Municipio[]>
+  buscarDirecciones(texto: string, municipioId?: string): Promise<Direccion[]>
+  /** Dirección aproximada de un punto marcado en el mapa. */
+  describirPunto(p: Punto): Promise<{ texto: string; municipioId: string; fueraDelPueblo: boolean }>
+  prestadoresDisponibles(): Promise<PrestadorEnMapa[]>
+}
+
+export type EventoTiempoReal =
+  | { tipo: 'cambio' }
+  | { tipo: 'sms'; celular: string; codigo: string }
+  | { tipo: 'sesion:cerrada'; motivo: string }
+
+export interface TiempoRealApi {
+  escuchar(oyente: (e: EventoTiempoReal) => void): () => void
+}
+
+export interface RelojApi {
+  ahora(): number
+}
+
+// ---------- V3: trabajo del prestador (CU-12..16, CU-52) ----------
+
+export interface ResumenTrabajo {
+  prestador: Prestador
+  /** En turno (domiciliario) o activo (conductor de carga). */
+  activo: boolean
+  iniciadoEn?: number
+  /** Solo domiciliario: cuándo cumple las 3 h mínimas (RN-05). */
+  minimoCumplidoEn?: number
+  /** RN-42: si está esperando para volver a la fila, hasta cuándo. Sin valor = en la fila. */
+  vuelveALaFilaEn?: number
+  retardo: {
+    saldoMin: number
+    maximoMin: number
+    /** Cuándo vence el saldo si no tiene más faltas (7 días tras la última). */
+    venceEn?: number
+  }
+  rechazosHoy: number
+  /** Rechazos del día que no suman retardo (RN-06: 2). */
+  rechazosGratis: number
+  serviciosTurno: number
+  tieneServicioEnCurso: boolean
+  /** CU-52: si debe rodamiento no puede iniciar turno ni activarse. */
+  deudaRodamiento: number
+}
+
+export interface TrabajoApi {
+  resumen(): Promise<ResumenTrabajo>
+  /** CU-12 (domiciliario). Errores: rodamiento_pendiente, ya_en_turno. Al entrar aplica la espera de RN-42. */
+  iniciarTurno(): Promise<ResumenTrabajo>
+  /**
+   * CU-13 / CU-14. Errores: servicio_en_curso, fuera_de_turno, turno_incompleto (si no lleva 3 h y
+   * aceptaRetardo no es true). Con aceptaRetardo suma 30 min al saldo.
+   */
+  terminarTurno(opciones?: { aceptaRetardo?: boolean }): Promise<ResumenTrabajo>
+  /** CU-15 (conductor de carga). Activarse revisa el rodamiento (rodamiento_pendiente). */
+  activar(activo: boolean): Promise<ResumenTrabajo>
+}
+
+// ---------- V3: rodamiento (CU-50, CU-51) ----------
+
+export interface ResumenRodamiento {
+  /** Rodamientos que bloquean el trabajo: pendiente, rechazado o en_revision con aPagar > 0. */
+  porPagar: Rodamiento[]
+  /** Suma de aPagar de los pendientes y rechazados (lo que hay que transferir ahora). */
+  totalPorPagar: number
+  /** true si ya envió comprobante y espera confirmación. */
+  enRevision: boolean
+  periodoGratis: { activo: boolean; diasRestantes: number; terminaEn: number }
+  /** Saldo a favor acumulado que se descontará del próximo rodamiento. */
+  aFavor: number
+  /** Lo que lleva hoy (se cobrará mañana): servicios y estimado. */
+  hoy: { servicios: number; rutasCompartidas: number; cancelacionesCliente: number; estimado: number }
+  cuenta: { banco: string; tipo: string; numero: string; titular: string; nit: string }
+  /** Historial completo, más reciente primero. */
+  historial: Rodamiento[]
+  /** Informativo: lo cobrado a clientes (DomiApp no maneja ese dinero). */
+  cobrado: { hoy: number; semana: number; serviciosSemana: number }
+}
+
+export interface RodamientoApi {
+  resumen(): Promise<ResumenRodamiento>
+  /** CU-51: envía un comprobante que cubre todos los pendientes y rechazados. Error: nada_que_pagar. */
+  pagar(comprobante: string): Promise<ResumenRodamiento>
+}
+
+// ---------- V4 / V5: núcleo del servicio (P03, P04) ----------
+
+export interface LugarServicio {
+  texto: string
+  punto: Punto
+}
+
+/** CU-17: lo que el cliente pide. */
+export interface SolicitudServicio {
+  tipo: TipoServicio
+  subtipo?: SubtipoMandado
+  /**
+   * personas: origen = dónde lo recogen, destino = a dónde va.
+   * mandado compras: origen = lugar de compra sugerido (o el centro), destino = dónde entregar.
+   * mandado pago: origen = dónde recoger el dinero (casa del cliente), destino = donde pagar; se
+   *   entrega el recibo de vuelta en el origen (el servidor arma el trayecto de regreso).
+   * acarreo: origen = dónde cargar, destino = dónde descargar.
+   */
+  origen: LugarServicio
+  destino: LugarServicio
+  formaPago: FormaPago
+  descripcion?: string
+  notas?: string
+  // --- V6 ---
+  /** CU-33 */
+  paraNino?: boolean
+  /** CU-33 / CU-44: quién recibe en el destino. */
+  recibe?: { nombre: string }
+  /** CU-47: responsable elegido (obligatorio en paraNino y en mandado 'pago'). */
+  responsableId?: string
+  /** CU-43 */
+  listaCompras?: { texto: string; cantidad?: string }[]
+  lugares?: string[]
+  /** CU-45 */
+  pago?: { que: string; donde: string; valor: number }
+  /** CU-48 */
+  carga?: { descripcion: string; cantidad: string; tamano: 'pequeno' | 'mediano' | 'grande'; foto?: string }
+  // --- V7 ---
+  /** CU-40: pedido de un negocio (origen = negocio, destino = cliente). */
+  pedido?: { negocio: string; formaPago: FormaPagoPedido; productos: number; cobrarAlEntregar: number }
+  /** CU-40: el domiciliario paga el pedido con su dinero (contraentrega). >100.000 → aviso RN-41. */
+  adelanto?: number
+  /** CU-40: hora en que sale si es programado. */
+  programadoPara?: number
+  /** CU-71: ruta compartida con N entregas y comisión de $400 (RN-17). */
+  ruta?: { entregas: number; destinoMunicipio: string }
+}
+
+/** CU-18 */
+export interface Cotizacion {
+  distanciaM: number
+  fueraDelPueblo: boolean
+  /** null = "por acordar". */
+  tarifa: number | null
+  /** Por qué queda por acordar (p. ej. "Fuera del pueblo"). */
+  motivoPorAcordar?: string
+  /** Minutos estimados del trayecto origen → destino. */
+  duracionMin: number
+  /** Prestadores del tipo correcto disponibles ahora (informativo). */
+  prestadoresDisponibles: number
+}
+
+/** Lo que el cliente ve del prestador asignado (CU-17 paso 7). Sin celular (RN-22). */
+export interface PrestadorPublico {
+  id: string
+  /** Nombre y primer apellido. */
+  nombre: string
+  foto?: string
+  rol: 'domiciliario' | 'conductor_carga'
+  vehiculo: { tipo: string; placa: string; marca: string; color: string }
+  calificacion: number
+  totalServicios: number
+  /** Para mostrar la antigüedad ("hace 2 años"). */
+  desde: number
+  responsable: boolean
+}
+
+/** Lo que el prestador ve del cliente. Sin celular (RN-22). */
+export interface ClientePublico {
+  id: string
+  nombre: string
+  foto?: string
+  verificado: boolean
+  calificacion: number
+}
+
+/**
+ * Un servicio visto por quien tiene la sesión. El servidor ya filtra:
+ * - El cliente ve los dos códigos; el prestador nunca los ve (servicio.codigos llega en '').
+ * - Al finalizar o cancelar, prestador/cliente quedan sin valor (RN-23) y chatVisible = false (RN-21).
+ */
+export interface VistaServicio {
+  servicio: Servicio
+  /** Rol de quien mira. */
+  soy: 'cliente' | 'prestador'
+  prestador?: PrestadorPublico
+  cliente?: ClientePublico
+  /** Trayecto actual para animar el marcador con posicionEn() de domain/rules/ruta.ts. */
+  recorrido?: Recorrido
+  /** Posición fija del prestador cuando no hay recorrido (p. ej. esperando en el origen). */
+  posicionPrestador?: Punto
+  chatVisible: boolean
+  mensajesSinLeer: number
+  /** Acciones permitidas ahora mismo para quien mira. */
+  puede: {
+    cancelar: boolean
+    llamar: boolean
+    chatear: boolean
+    /** Prestador: marcar "Llegué" (al origen o al destino según el estado). */
+    marcarLlegada: boolean
+    /** Prestador: validar el código de la etapa actual. */
+    validarCodigo: boolean
+    /** Prestador: registrar precio (tarifa por acordar, CU-19). */
+    proponerPrecio: boolean
+    /** Cliente: aceptar o rechazar el precio propuesto. */
+    responderPrecio: boolean
+    /** Prestador: finalizar (entrega validada). */
+    finalizar: boolean
+    /** Prestador: cancelar sin penalidad porque nadie apareció tras 3 min (RN-31). */
+    cancelarPorNoShow: boolean
+    /** Calificar al otro (después de finalizar, una sola vez). */
+    calificar: boolean
+  }
+  /** RN-31: tras "Llegué", desde cuándo puede cancelar sin penalidad. */
+  esperaNoShowHasta?: number
+  /** RN-33: true si ya van 3 desacuerdos y conviene sugerir subir el valor. */
+  sugerirSubirValor?: boolean
+
+  // --- V6 ---
+  /** Acciones propias de cada servicio (además de `puede`). */
+  puedeV6: {
+    /** CU-64: botón de emergencia (traslados en curso, para ambos). */
+    emergencia: boolean
+    /** Cliente: el responsable elegido no aceptó; elegir otro (CU-47 3a). */
+    elegirOtroResponsable: boolean
+    /** Prestador: marcar renglones de la lista con su precio (CU-43). */
+    editarCompras: boolean
+    /** Prestador: subir factura (compras) o recibo (pago), que reemplaza el código de recogida (CU-65, RN-35). */
+    subirComprobante: boolean
+    /** Prestador: marcar que acordaron transferencia para pasar de $100.000 (CU-46). */
+    acordarTransferencia: boolean
+    /** Prestador: foto de la entrega del niño (CU-34). */
+    fotoEntrega: boolean
+    /** Prestador: nadie recibió al niño tras 3 min → devolverlo a quien lo envió (CU-34 1a). */
+    devolverNino: boolean
+  }
+  /**
+   * Etapa del código para el prestador: 'recogida' | 'entrega' | null. En personas no hay código de
+   * entrega; en compras la recogida se reemplaza por la factura; en pago, el código de recogida se
+   * valida al recoger el dinero y la entrega es la foto del recibo de vuelta.
+   */
+  etapaCodigo: 'recogida' | 'entrega' | null
+  /** CU-43 / RN-15: suma de precios de lo comprado, y el tope del adelanto. */
+  compras?: { total: number; tope: number; pasaTope: boolean }
+
+  // --- V7 ---
+  /** Servicio de tipo 'pedido': resumen del pedido (sin datos de pago del negocio). */
+  pedido?: {
+    id: string
+    negocio: { id: string; nombre: string; emoji: string }
+    items: { nombre: string; cantidad: number }[]
+    subtotal: number
+    domicilio: number
+    formaPago: FormaPagoPedido
+    /** Lo que el domiciliario cobra al entregar (contraentrega: pedido + domicilio; pedido_transferencia: domicilio; todo_transferencia: 0). */
+    cobrarAlEntregar: number
+  }
+  /**
+   * CU-71: paradas de la ruta compartida. El cliente solo ve la suya (con su código); el prestador
+   * ve todas sin códigos.
+   */
+  entregas?: (Omit<EntregaRuta, 'codigo'> & { codigo?: string; nombreCliente?: string })[]
+  /** Índice de la entrega en curso (prestador) o de la del cliente que mira. */
+  entregaActual?: number
+
+  // --- V8 ---
+  /** CU-31: el administrador reabrió el chat por un reclamo (se ve aunque el servicio haya terminado). */
+  chatReabierto?: boolean
+  /** CU-61: caso en atención al cliente asociado a este servicio (archivado, reclamo, mandado cancelado). */
+  caso?: CasoAtencion
+  /** Acciones de moderación para quien mira (V8). */
+  puedeV8?: {
+    /** CU-57: cliente, servicio finalizado o cancelado con prestador asignado, y aún no lo bloqueó. */
+    bloquear: boolean
+    /** CU-58: cliente contra el prestador, o prestador contra el cliente (CU-26 2a), una vez por servicio. */
+    quejarse: boolean
+  }
+}
+
+/** CU-47: responsable en turno para que el cliente elija. */
+export interface ResponsableDisponible extends PrestadorPublico {
+  distanciaM: number
+}
+
+/** CU-21: oferta que le llega al prestador. */
+export interface OfertaServicio {
+  servicioId: string
+  tipo: TipoServicio
+  subtipo?: SubtipoMandado
+  origen: LugarServicio
+  destino: LugarServicio
+  descripcion?: string
+  /** Distancia del prestador al origen. */
+  distanciaRecogerM: number
+  distanciaM: number
+  tarifa: number | null
+  fueraDelPueblo: boolean
+  clienteVerificado: boolean
+  formaPago: FormaPago
+  /** Fin de los 30 s (RN-28). */
+  venceEn: number
+  /** Si rechazar sumaría retardo (tercer rechazo o más, y no es fuera del pueblo). */
+  rechazoSumaRetardo: boolean
+  // --- V6 ---
+  paraNino?: boolean
+  /** CU-47: el cliente lo eligió a él. */
+  elegido?: boolean
+  /** Compras: número de renglones; pago: valor a pagar; acarreo: la carga. */
+  listaCompras?: number
+  pago?: { que: string; donde: string; valor: number }
+  carga?: { descripcion: string; cantidad: string; tamano: 'pequeno' | 'mediano' | 'grande'; foto?: string }
+  // --- V7 ---
+  /** CU-40: pedido de un negocio (origen = negocio, destino = cliente). */
+  pedido?: { negocio: string; formaPago: FormaPagoPedido; productos: number; cobrarAlEntregar: number }
+  /** CU-40: el domiciliario paga el pedido con su dinero (contraentrega). >100.000 → aviso RN-41. */
+  adelanto?: number
+  /** CU-40: hora en que sale si es programado. */
+  programadoPara?: number
+  /** CU-71: ruta compartida con N entregas y comisión de $400 (RN-17). */
+  ruta?: { entregas: number; destinoMunicipio: string }
+}
+
+export interface ResultadoCancelacion {
+  /** RN-32: mensaje para el cliente si ya había prestador asignado. */
+  mensaje?: string
+}
+
+export interface ServiciosApi {
+  /** CU-18 */
+  cotizar(s: SolicitudServicio): Promise<Cotizacion>
+  /** CU-17: crea el servicio en 'buscando' con sus dos códigos. Errores: no_permitido, servicio_en_curso. */
+  solicitar(s: SolicitudServicio): Promise<VistaServicio>
+  /** Servicio sin terminar de quien tiene la sesión (cliente o prestador), o null. */
+  activo(): Promise<VistaServicio | null>
+  obtener(id: string): Promise<VistaServicio>
+  /** Actividad del cliente o servicios del prestador, más recientes primero. */
+  historial(): Promise<VistaServicio[]>
+
+  // --- Cliente ---
+  /** CU-66: responde si quiere otra ronda de búsqueda. */
+  otraRonda(id: string, seguir: boolean): Promise<VistaServicio>
+  /** CU-27 */
+  cancelar(id: string): Promise<ResultadoCancelacion>
+  /** CU-19: acepta o rechaza el precio propuesto. Rechazar busca otro prestador sin castigo (RN-33). */
+  responderPrecio(id: string, acepta: boolean): Promise<VistaServicio>
+  /** CU-53 */
+  calificarPrestador(id: string, c: Omit<Calificacion, 'en'>): Promise<void>
+
+  // --- Prestador ---
+  /** CU-21: oferta vigente para este prestador, o null. */
+  ofertaActual(): Promise<OfertaServicio | null>
+  /** CU-21. Error: no_encontrado si la oferta ya venció. */
+  aceptar(id: string): Promise<VistaServicio>
+  /** CU-22 */
+  rechazar(id: string): Promise<void>
+  /** CU-19 */
+  proponerPrecio(id: string, valor: number): Promise<VistaServicio>
+  /** Llegó al origen o al destino: avisa al cliente con sonido (CU-23) y arranca la espera de RN-31. */
+  marcarLlegada(id: string): Promise<VistaServicio>
+  /** CU-24. Error: codigo_invalido. Valida recogida o entrega según el estado. */
+  validarCodigo(id: string, codigo: string): Promise<VistaServicio>
+  /** CU-25: el servicio pasa a 'archivado'. */
+  reportarFaltaCodigo(id: string): Promise<VistaServicio>
+  /** CU-26: registra la comisión y devuelve al prestador a la fila (RN-42). */
+  finalizar(id: string): Promise<VistaServicio>
+  /**
+   * CU-67. 'nadie_aparecio' (tras la espera de RN-31) cancela sin castigo; 'otro' suma rechazo y
+   * queja automática y el servicio vuelve a buscar prestador.
+   */
+  cancelarComoPrestador(id: string, motivo: 'nadie_aparecio' | 'otro'): Promise<void>
+  /** CU-54 */
+  calificarCliente(id: string, c: Omit<Calificacion, 'en' | 'aspectos'>): Promise<void>
+
+  // --- Ambos ---
+  /** CU-29: llamada simulada a través de DomiApp, sin mostrar números. */
+  llamar(id: string): Promise<{ conectada: boolean }>
+
+  // --- V6 ---
+  /**
+   * CU-47: responsables en turno (cuenta activa, responsable, en turno, sin servicio, sin deuda),
+   * mejor calificados primero (máximo 5). Lista vacía = no deja continuar (1a).
+   */
+  responsablesDisponibles(origen: Punto): Promise<ResponsableDisponible[]>
+  /** CU-47 3a: el cliente elige otro responsable para su servicio. */
+  elegirResponsable(id: string, prestadorId: string): Promise<VistaServicio>
+  /** CU-64 / RN-37: alerta al administrador y al contacto de confianza con la ubicación. */
+  emergencia(id: string): Promise<{ contactoAvisado: boolean }>
+  /** CU-43: el prestador actualiza renglones (comprado, precio, noHabia). */
+  actualizarCompras(id: string, items: { id: string; comprado?: boolean; precio?: number; noHabia?: boolean }[]): Promise<VistaServicio>
+  /** CU-65: factura o recibo. Error no_permitido si las compras pasan el tope sin transferencia acordada. */
+  subirComprobante(id: string, foto: string, total: number): Promise<VistaServicio>
+  /** CU-46 */
+  acordarTransferencia(id: string): Promise<VistaServicio>
+  /** CU-34 */
+  subirFotoEntrega(id: string, foto: string): Promise<VistaServicio>
+  /** CU-34 1a: tras la espera de 3 min sin nadie que reciba, vuelve al origen con el niño. */
+  devolverNino(id: string): Promise<VistaServicio>
+
+  // --- V7 ---
+  /** Prestador: servicios programados que ya aceptó y aún no salen (CU-40, CU-71), por hora. */
+  programados(): Promise<VistaServicio[]>
+}
+
+// ---------- V7: negocios, pedidos y rutas compartidas (P06) ----------
+
+/** CU-71: alcance del listado de negocios. */
+export type AlcanceNegocios = 'mi_municipio' | 'otro_municipio' | 'cercanos'
+
+export interface FiltroNegocios {
+  alcance: AlcanceNegocios
+  /** Con 'otro_municipio': cuál. */
+  municipioId?: string
+  /** CU-35: varias categorías a la vez (vacío = todas). */
+  categorias?: string[]
+  texto?: string
+}
+
+/** Ruta compartida vista por el cliente (CU-69). */
+export interface RutaVista {
+  ruta: RutaCompartida
+  negocio: { id: string; nombre: string; emoji: string }
+  origen: string
+  destino: string
+  cuposLibres: number
+  /** Pedidos que faltan para el mínimo (0 si ya lo completó). */
+  faltanParaMinimo: number
+  /** Pedido del cliente en esta ruta, si tiene. */
+  miPedidoId?: string
+}
+
+export interface ResumenNegocio {
+  negocio: Negocio
+  municipio: string
+  abierto: boolean
+  favorito: boolean
+  /** Insignia "Ruta desde Vélez hoy 6 p. m." (negocios de otro municipio con ruta abierta). */
+  rutaAbierta?: { id: string; saleEn: number; estado: EstadoRuta }
+  /** Distancia desde el municipio del cliente (para 'cercanos'). */
+  distanciaKm?: number
+}
+
+export interface DetalleNegocio extends ResumenNegocio {
+  /** Catálogo; agrupar por `seccion` en la vista. */
+  productos: Producto[]
+  resenas: Resena[]
+  rutas: RutaVista[]
+  /** RN-38: solo se le puede pedir si es de su municipio o tiene ruta abierta hacia él. */
+  puedePedir: boolean
+  motivoNoPedir?: string
+}
+
+export interface NegociosApi {
+  /** Todas las categorías de los negocios aprobados. */
+  categorias(): Promise<string[]>
+  /**
+   * CU-35 / CU-71. 'mi_municipio': los del municipio del cliente. 'otro_municipio' y 'cercanos':
+   * solo los que tienen ruta abierta hacia el municipio del cliente (RN-38, RN-43).
+   */
+  listar(f: FiltroNegocios): Promise<ResumenNegocio[]>
+  obtener(id: string): Promise<DetalleNegocio>
+  /** CU-56 */
+  marcarFavorito(id: string, favorito: boolean): Promise<void>
+  favoritos(): Promise<ResumenNegocio[]>
+  /** CU-55: una reseña por pedido entregado. */
+  resenar(pedidoId: string, estrellas: number, texto?: string): Promise<void>
+  /** CU-69: rutas abiertas hacia el municipio del cliente. */
+  rutas(): Promise<RutaVista[]>
+}
+
+export interface VistaPedido {
+  pedido: Pedido
+  negocio: { id: string; nombre: string; emoji: string; color: string; direccion: string }
+  /** CU-38: datos para transferir (solo si la forma de pago lo pide). */
+  cuentaNegocio?: { banco: string; numero: string; titular: string }
+  /** Valor a transferir al negocio según la forma de pago (0 si es contraentrega). */
+  aTransferir: number
+  /** Lo que se le paga al domiciliario al recibir. */
+  aPagarAlDomiciliario: number
+  ruta?: RutaVista
+  puede: {
+    /** Tras la confirmación del negocio: elegir dirección y forma de pago. */
+    definirEntrega: boolean
+    subirComprobante: boolean
+    cancelar: boolean
+    /** CU-70 2a: aceptar o rechazar el precio mayor de la ruta sin mínimo. */
+    responderPropuestaRuta: boolean
+    /** CU-55 */
+    resenar: boolean
+  }
+}
+
+export interface PedidosApi {
+  /**
+   * CU-36: envía el carrito (o texto libre) al negocio por el chat; queda 'enviado'. Con rutaId, el
+   * pedido toma un cupo de la ruta (CU-69). Errores: no_permitido (cerrado, sin ruta, sin cupos).
+   */
+  enviar(p: {
+    negocioId: string
+    items: { productoId: string; cantidad: number; nota?: string }[]
+    textoLibre?: string
+    notas?: string
+    rutaId?: string
+  }): Promise<VistaPedido>
+  obtener(id: string): Promise<VistaPedido>
+  /** Pedidos del cliente, más recientes primero. */
+  mios(): Promise<VistaPedido[]>
+  /** CU-37 paso 3 / RN-16: dirección y forma de pago tras la confirmación. */
+  definirEntrega(id: string, destino: { texto: string; punto: Punto }, formaPago: FormaPagoPedido): Promise<VistaPedido>
+  /** CU-38 */
+  subirComprobante(id: string, foto: string): Promise<VistaPedido>
+  /** Solo antes de que haya domiciliario. */
+  cancelar(id: string): Promise<VistaPedido>
+  /** CU-70 2a */
+  responderPropuestaRuta(id: string, acepta: boolean): Promise<VistaPedido>
+}
+
+export interface ResumenChatNegocio {
+  negocio: { id: string; nombre: string; emoji: string; color: string }
+  ultimo?: MensajeNegocio
+  sinLeer: number
+}
+
+export interface ChatNegocioApi {
+  /** Chats del cliente con negocios, el más reciente primero (pestaña Actividad). */
+  chats(): Promise<ResumenChatNegocio[]>
+  /** CU-30: crea el chat si no existe y marca como leído. */
+  mensajes(negocioId: string): Promise<MensajeNegocio[]>
+  enviar(negocioId: string, m: { texto?: string; foto?: string; punto?: Punto }): Promise<MensajeNegocio>
+}
+
+// ---------- V8: moderación, casos y notificaciones ----------
+
+export type CategoriaQueja = 'cobro' | 'trato' | 'demora' | 'producto' | 'seguridad' | 'no_pago' | 'otro'
+
+/** CU-58 / CU-59. */
+export interface QuejaVista {
+  id: string
+  servicioId?: string
+  pedidoId?: string
+  categoria: CategoriaQueja
+  descripcion: string
+  foto?: string
+  /** Contra quién. El nombre del prestador no se muestra al cliente tras el servicio (RN-23): "Tu domiciliario del 5 dic". */
+  contra: { tipo: 'prestador' | 'cliente' | 'negocio'; etiqueta: string }
+  autor: 'cliente' | 'prestador' | 'sistema'
+  /** Queja automática por aceptar y no hacer el servicio (RN-30). */
+  automatica?: boolean
+  estado: 'recibida' | 'en_revision' | 'resuelta'
+  respuesta?: string
+  en: number
+}
+
+/** CU-61: caso en atención al cliente (servicio archivado, reclamo, mandado cancelado con compras). */
+export interface CasoAtencion {
+  id: string
+  servicioId: string
+  titulo: string
+  motivo: string
+  estado: 'abierto' | 'resuelto'
+  resolucion?: string
+  abiertoEn: number
+  resueltoEn?: number
+}
+
+export interface BloqueoVista {
+  prestadorId: string
+  /** Sin datos del prestador (RN-23): "Domiciliario de tu servicio del 5 dic · Moto". */
+  etiqueta: string
+  motivo?: string
+  desde: number
+}
+
+export type TipoNotificacion = 'servicio' | 'pedido' | 'cuenta' | 'rodamiento' | 'moderacion' | 'negocio'
+
+export interface Notificacion {
+  id: string
+  tipo: TipoNotificacion
+  titulo: string
+  texto: string
+  en: number
+  leida: boolean
+  /** A dónde lleva al tocarla (nombre de ruta del router). */
+  ir?: { name: string; params?: Record<string, string> }
+}
+
+export interface PreferenciasNotificacion {
+  sonido: boolean
+  vibracion: boolean
+}
+
+export interface ModeracionApi {
+  /** CU-57: bloquea al prestador de ese servicio; el motor de asignación no se lo vuelve a ofrecer (RN-24). */
+  bloquearPrestador(servicioId: string, motivo?: string): Promise<void>
+  desbloquear(prestadorId: string): Promise<void>
+  bloqueados(): Promise<BloqueoVista[]>
+  /** CU-58 (cliente) y queja del prestador contra el cliente (CU-26 2a). Error no_permitido si ya se quejó de ese servicio. */
+  presentarQueja(q: { servicioId?: string; pedidoId?: string; categoria: CategoriaQueja; descripcion: string; foto?: string }): Promise<QuejaVista>
+  /** Las que presentó quien tiene la sesión. */
+  misQuejas(): Promise<QuejaVista[]>
+  /** CU-59 (prestador): quejas recibidas este mes; con `delMes >= maximo` la app muestra el aviso de evaluación (RN-25). */
+  quejasRecibidas(): Promise<{ delMes: number; maximo: number; lista: QuejaVista[] }>
+  /** CU-61 */
+  casos(): Promise<CasoAtencion[]>
+}
+
+export interface NotificacionesApi {
+  /** Más recientes primero (máximo 50). */
+  listar(): Promise<Notificacion[]>
+  sinLeer(): Promise<number>
+  /** Sin ids: marca todas. */
+  marcarLeidas(ids?: string[]): Promise<void>
+  preferencias(): Promise<PreferenciasNotificacion>
+  guardarPreferencias(p: PreferenciasNotificacion): Promise<void>
+}
+
+export interface ChatApi {
+  /** CU-28. Error: no_permitido si el chat ya está oculto (RN-21). Marca como leídos. */
+  mensajes(servicioId: string): Promise<MensajeChat[]>
+  enviar(servicioId: string, m: { texto?: string; foto?: string; punto?: Punto }): Promise<MensajeChat>
+}
+
+export interface Api {
+  auth: AuthApi
+  perfil: PerfilApi
+  geo: GeoApi
+  trabajo: TrabajoApi
+  rodamiento: RodamientoApi
+  servicios: ServiciosApi
+  chat: ChatApi
+  negocios: NegociosApi
+  pedidos: PedidosApi
+  chatNegocio: ChatNegocioApi
+  moderacion: ModeracionApi
+  notificaciones: NotificacionesApi
+  tiempoReal: TiempoRealApi
+  reloj: RelojApi
+}
