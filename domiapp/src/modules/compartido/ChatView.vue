@@ -17,6 +17,8 @@ import UiMap from '@/design/UiMap.vue'
 import { useToasts } from '@/stores/toasts'
 import { useAhora } from '@/composables/useAhora'
 import { fotoDeEjemplo, tomarFoto } from '@/platform/camera'
+import DetalleProducto from './DetalleProducto.vue'
+import Reproductor from './Reproductor.vue'
 import type { MensajeChat, Punto } from '@/domain/types'
 import { dinero, hora, nombreCorto } from '@/domain/formato'
 import { posicionPrestador } from '@/modules/cliente/servicio'
@@ -175,8 +177,10 @@ async function responderPrecio(acepta: boolean) {
   respondiendo.value = true
   try {
     vista.value = await api.servicios.responderPrecio(id, acepta)
-    toasts.mostrar(acepta ? 'Aceptaste el precio' : 'Buscamos otro domiciliario')
-    if (!acepta) await router.replace(rutaServicio.value)
+    // Con tarifa base, decir que no mantiene al domiciliario y la base.
+    const sigue = !acepta && vista.value.servicio.estado !== 'buscando'
+    toasts.mostrar(acepta ? 'Aceptaste el precio' : sigue ? 'Sigue la tarifa base' : 'Buscamos otro domiciliario')
+    if (!acepta && !sigue) await router.replace(rutaServicio.value)
   } catch (e) {
     toasts.error(mensajeDe(e))
   } finally {
@@ -258,6 +262,21 @@ const ESTADO_PRECIO = {
         </figcaption>
       </figure>
 
+      <!-- Lista de compras (Diseños 2 y 3): cada foto y audio junto a su producto -->
+      <section v-else-if="m.tipo === 'lista'" class="tarjeta w-[88%] p-3 ring-1 ring-stone-200" :class="m.de === soy ? 'self-end' : 'self-start'" aria-label="Lista de compras">
+        <p class="font-bold">🛒 Lista de compras</p>
+        <ol class="mt-1 divide-y divide-stone-100">
+          <li v-for="(i, k) in vista?.servicio.listaCompras" :key="i.id" class="flex gap-2 py-2.5">
+            <span class="w-5 shrink-0 text-right text-sm font-bold text-stone-400 tabular-nums">{{ k + 1 }}</span>
+            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+              <p class="font-semibold break-words">{{ i.texto }}</p>
+              <DetalleProducto :producto="i" con-cantidad @foto="abrirFoto({ ...m, texto: i.texto, foto: $event })" />
+            </div>
+          </li>
+        </ol>
+        <p class="text-right text-[11px] text-stone-400">{{ hora(m.en) }}</p>
+      </section>
+
       <!-- Burbuja -->
       <div v-else class="flex" :class="m.de === soy ? 'justify-end' : 'justify-start'">
         <div
@@ -267,6 +286,8 @@ const ESTADO_PRECIO = {
           <button v-if="m.foto" type="button" class="block w-full" :aria-label="`Ver foto${m.texto ? `: ${m.texto}` : ''}`" @click="abrirFoto(m)">
             <img :src="m.foto" alt="" class="max-h-64 w-full object-cover" />
           </button>
+          <Reproductor v-if="m.video" tipo="video" :archivo="m.video" class="rounded-none" />
+          <div v-if="m.audio" class="w-64 max-w-full px-2 pt-2"><Reproductor tipo="audio" :archivo="m.audio" /></div>
           <button
             v-if="m.punto"
             type="button"
@@ -274,9 +295,9 @@ const ESTADO_PRECIO = {
             @click="verPunto = m.punto ?? null"
           >
             <MapPin class="size-5 shrink-0" aria-hidden="true" />
-            <span><span class="block font-semibold">Ubicación compartida</span><span class="text-xs opacity-80">Toca para verla</span></span>
+            <span><span class="block font-semibold">{{ m.texto ?? 'Ubicación compartida' }}</span><span class="text-xs opacity-80">Toca para verla</span></span>
           </button>
-          <p v-if="m.texto" class="px-3 pt-2 break-words whitespace-pre-line" :class="m.foto && 'font-semibold'">{{ m.texto }}</p>
+          <p v-if="m.texto && !m.punto" class="px-3 pt-2 break-words whitespace-pre-line" :class="(m.foto || m.video || m.audio) && 'font-semibold'">{{ m.texto }}</p>
           <p class="px-3 pb-1.5 text-right text-[11px]" :class="m.de === soy ? 'text-white/80' : 'text-stone-400'">{{ hora(m.en) }}</p>
         </div>
       </div>

@@ -6,7 +6,7 @@
 // hora de salida si es programado y rutas compartidas (comisión RN-17).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { BadgeCheck, Banknote, Clock, Landmark, MapPin, Navigation, ShoppingCart, Star, Store, TriangleAlert, Truck, Wallet } from 'lucide-vue-next'
+import { BadgeCheck, Banknote, Clock, HandCoins, Landmark, MapPin, Motorbike, Navigation, ShoppingCart, Star, Store, TriangleAlert, Truck, Wallet } from 'lucide-vue-next'
 import { api, ApiError, mensajeDe, type OfertaServicio } from '@/api'
 import UiAnillo from '@/design/UiAnillo.vue'
 import UiBadge from '@/design/UiBadge.vue'
@@ -16,6 +16,7 @@ import { useDatos } from '@/composables/useDatos'
 import { CONFIG } from '@/domain/config'
 import { dinero, hora } from '@/domain/formato'
 import { adelantoPasaTope, NOMBRE_FORMA_PAGO_PEDIDO } from '@/domain/rules/pedidos'
+import { NOMBRE_MOTO, NOMBRE_PAGA } from '@/domain/rules/llevarme'
 import { sonar, vibrar } from '@/platform/notifier'
 import { useToasts } from '@/stores/toasts'
 import TarjetaCarga from './TarjetaCarga.vue'
@@ -168,9 +169,14 @@ async function rechazar() {
               <ShoppingCart class="size-6 shrink-0 text-marca-600" aria-hidden="true" />
               <p class="min-w-0 flex-1 text-sm">
                 <b class="text-base">{{ oferta.listaCompras ?? 0 }} {{ oferta.listaCompras === 1 ? 'producto' : 'productos' }}</b><br />
+                <template v-if="oferta.compras?.lugares.length"><span class="break-words">En {{ oferta.compras.lugares.join(', ') }}</span><br /></template>
                 Adelantas hasta {{ dinero(CONFIG.adelantoMaximo) }}
               </p>
             </div>
+            <p v-if="oferta.compras?.pasaTope" class="flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+              <TriangleAlert class="size-5 shrink-0" aria-hidden="true" />
+              <span><b>El cliente cree que pasa de {{ dinero(CONFIG.adelantoMaximo) }}.</b> Acuérdenlo por el chat antes de comprar.</span>
+            </p>
             <div v-if="esPago && oferta.pago" class="tarjeta flex items-center gap-3 p-3">
               <Wallet class="size-6 shrink-0 text-marca-600" aria-hidden="true" />
               <p class="min-w-0 flex-1 text-sm break-words">
@@ -222,13 +228,18 @@ async function rechazar() {
               </div>
             </template>
 
+            <p v-if="oferta.tarifaBase" class="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-200">
+              <b>Tarifa base dentro del pueblo.</b> Si el viaje es más largo, acuerda el precio con el cliente antes de {{ oferta.compras ? 'empezar a comprar' : 'salir' }}.
+            </p>
+
             <!-- Origen y destino -->
             <div class="tarjeta flex flex-col gap-3 p-4">
               <div class="flex items-start gap-3">
                 <span class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-exito text-sm font-bold text-white">A</span>
                 <div class="min-w-0 flex-1">
-                  <p class="text-xs text-stone-500">{{ puntos.a }} · a {{ distancia(oferta.distanciaRecogerM) }} de ti</p>
+                  <p class="text-xs text-stone-500">{{ puntos.a }} · a {{ oferta.origen.sinPunto ? 'unos ' : '' }}{{ distancia(oferta.distanciaRecogerM) }} de ti</p>
                   <p class="font-semibold break-words">{{ oferta.origen.texto }}</p>
+                  <p v-if="oferta.origen.sinPunto" class="text-sm text-alerta">No está en el mapa: al aceptar ves las referencias</p>
                 </div>
               </div>
               <div class="flex items-start gap-3">
@@ -236,6 +247,7 @@ async function rechazar() {
                 <div class="min-w-0 flex-1">
                   <p class="text-xs text-stone-500">{{ puntos.b }}</p>
                   <p class="font-semibold break-words">{{ oferta.destino.texto }}</p>
+                  <p v-if="oferta.destino.sinPunto" class="text-sm text-alerta">No está en el mapa: al aceptar ves las referencias</p>
                 </div>
               </div>
             </div>
@@ -249,15 +261,26 @@ async function rechazar() {
               <div class="tarjeta p-3">
                 <Navigation class="size-5 text-stone-400" aria-hidden="true" />
                 <p class="mt-1 text-xs text-stone-500">Trayecto</p>
-                <p class="text-lg font-extrabold">{{ distancia(oferta.distanciaM) }}</p>
+                <p class="text-lg font-extrabold">{{ oferta.tarifaBase ? 'Por definir' : distancia(oferta.distanciaM) }}</p>
               </div>
               <div v-if="!esPedido || !oferta.pedido" class="tarjeta col-span-2 flex items-center gap-3 p-3">
-                <component :is="oferta.formaPago === 'efectivo' ? Banknote : Landmark" class="size-5 text-stone-400" aria-hidden="true" />
+                <component :is="oferta.formaPago === 'transferencia' ? Landmark : Banknote" class="size-5 text-stone-400" aria-hidden="true" />
                 <p class="text-sm text-stone-500">Pago</p>
                 <p class="ml-auto font-bold">{{ NOMBRE_PAGO[oferta.formaPago] }}</p>
               </div>
+              <div v-if="oferta.paga" class="tarjeta col-span-2 flex items-center gap-3 p-3">
+                <HandCoins class="size-5 text-stone-400" aria-hidden="true" />
+                <p class="text-sm text-stone-500">Le cobras a</p>
+                <p class="ml-auto font-bold">{{ NOMBRE_PAGA[oferta.paga] }}</p>
+              </div>
+              <div v-if="oferta.moto" class="tarjeta col-span-2 flex items-center gap-3 p-3">
+                <Motorbike class="size-5 text-stone-400" aria-hidden="true" />
+                <p class="text-sm text-stone-500">El cliente prefiere</p>
+                <p class="ml-auto font-bold">{{ NOMBRE_MOTO[oferta.moto] }}</p>
+              </div>
             </div>
 
+            <p v-if="oferta.paga && !oferta.descripcion" class="tarjeta p-3 text-sm text-stone-600">El cliente no dijo qué se lleva. Pregúntale por el chat al aceptar.</p>
             <p v-if="oferta.descripcion && !oferta.carga" class="tarjeta p-3 text-sm"><span class="text-stone-500">{{ oferta.tipo === 'personas' ? 'Detalle: ' : 'Qué se lleva: ' }}</span>{{ oferta.descripcion }}</p>
 
             <p v-if="oferta.fueraDelPueblo" class="rounded-2xl bg-sky-50 p-3 text-sm text-sky-800">Rechazar no cuenta: es fuera del pueblo.</p>

@@ -86,6 +86,8 @@ export const CONFIG = {
   responsablesEnLista: 5,
   /** CU-43: renglones máximos de la lista de compras (supuesto del prototipo). */
   maximoRenglonesCompra: 40,
+  /** Diseños 2 y 3: las fotos de la demo viven en localStorage. */
+  maximoFotosCompra: 15,
   /** RN-15 / RN-41 */
   adelantoMaximo: 100_000,
 
@@ -141,6 +143,9 @@ export const CONFIG = {
     titular: 'DomiApp S.A.S. (simulada)',
     nit: '900.000.000-0',
   },
+
+  /** "Llevarme": límites de las referencias (supuestos del prototipo). */
+  referencia: { maximoTexto: 300, videoSeg: 20, audioSeg: 60, videoMaximoBytes: 60 * 1024 * 1024 },
 
   /** RN-13: largo de los códigos de recogida y entrega. */
   codigoServicioLongitud: 4,

@@ -1,0 +1,84 @@
+/* Diseño 3 de compras: cuaderno rayado. Lo impreso va en negro, lo que escribe el cliente en tinta azul y
+   los botones en verde plaza. Solo cambia los tokens de marca dentro de .libreta. */
+.libreta {
+  --renglon: #c9dcea;
+  --tinta-azul: #1d3f8f;
+  --papel: #fdfdfa;
+  --color-marca-50: #eef7ef;
+  --color-marca-100: #d8eddb;
+  --color-marca-200: #a9d5b0;
+  --color-marca-300: #6fb57b;
+  --color-marca-400: #3c9150;
+  --color-marca-500: #1f6f3a;
+  --color-marca-600: #195c30;
+  --color-marca-700: #154d28;
+  --color-marca-800: #113f21;
+  --color-marca-900: #0c2f18;
+}
+.libreta-fondo { background: #dfe8dd; }
+
+/* Tapa: huecos del espiral sobre el borde de la hoja. */
+.libreta-espiral {
+  height: 1.25rem;
+  background:
+    radial-gradient(circle at 50% 60%, #8fa48f 0 4px, transparent 4.5px) 0 0 / 1.75rem 100% repeat-x,
+    var(--papel);
+}
+/* Hoja con la línea roja del margen. */
+.libreta-hoja {
+  position: relative;
+  background: var(--papel);
+  box-shadow: 0 2px 10px rgb(20 50 30 / 0.12);
+}
+.libreta-margen::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 2.75rem;
+  width: 1px;
+  background: #e79a9a;
+}
+.libreta-renglon { border-bottom: 1px solid var(--renglon); }
+/* Renglones en blanco al final de la lista. */
+.libreta-vacia {
+  height: 5.5rem;
+  background: repeating-linear-gradient(transparent 0 calc(2.75rem - 1px), var(--renglon) calc(2.75rem - 1px) 2.75rem);
+}
+.libreta-escrito { color: var(--tinta-azul); font-weight: 600; }
+.libreta-campo {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--renglon);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tinta-azul);
+  font-weight: 600;
+  outline: none;
+}
+.libreta-campo::placeholder { color: #66707c; font-weight: 400; }
+.libreta-campo:focus { border-bottom: 2px solid var(--color-marca-500); }
+
+/* Notas pegadas */
+.libreta-nota {
+  padding: 0.75rem;
+  background: #fff3b0;
+  box-shadow: 0 3px 6px rgb(60 50 0 / 0.16);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.libreta-nota:nth-child(4n + 2) { background: #d3efd2; rotate: 1deg; }
+.libreta-nota:nth-child(4n + 3) { background: #d6e9fa; rotate: 0.6deg; }
+.libreta-nota:nth-child(4n) { background: #fddcd5; rotate: -0.8deg; }
+.libreta-nota:nth-child(4n + 1) { rotate: -1deg; }
+
+/* Recibo: borde de abajo cortado en zigzag. */
+.libreta-recibo {
+  background: white;
+  padding-bottom: 1.5rem;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 8px) no-repeat,
+    conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 16px 8px repeat-x;
+}
+.libreta-punteado { border-top: 2px dashed #b9c4bb; }

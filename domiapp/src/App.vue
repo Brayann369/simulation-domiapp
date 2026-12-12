@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import { useSesion } from '@/stores/sesion'
@@ -8,6 +8,7 @@ import { resolverAcceso } from '@/router/acceso'
 import ToastHost from '@/modules/comun/ToastHost.vue'
 import SmsBanner from '@/modules/comun/SmsBanner.vue'
 import BotonSimulador from '@/modules/simulador/BotonSimulador.vue'
+import BotonDisenos from '@/disenos/BotonDisenos.vue'
 import AvisoSesionCerrada from '@/modules/comun/AvisoSesionCerrada.vue'
 import AvisoSinConexion from '@/modules/comun/AvisoSinConexion.vue'
 import { fijarPreferenciasAviso } from '@/platform/notifier'
@@ -56,6 +57,8 @@ watch(
   },
 )
 const esDev = import.meta.env.DEV
+// Aparte, para que la versión compilada no lleve nada del botón de color.
+const BotonColor = import.meta.env.DEV ? defineAsyncComponent(() => import('@/disenos/BotonColor.vue')) : null
 </script>
 
 <template>
@@ -66,5 +69,7 @@ const esDev = import.meta.env.DEV
     <AvisoSesionCerrada />
     <AvisoSinConexion />
     <BotonSimulador v-if="esDev" />
+    <BotonDisenos v-if="esDev" />
+    <component :is="BotonColor" v-if="BotonColor" />
   </div>
 </template>

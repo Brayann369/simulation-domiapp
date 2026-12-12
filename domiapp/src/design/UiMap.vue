@@ -32,7 +32,7 @@ let mapa: L.Map | null = null
 let capa: L.LayerGroup | null = null
 
 const HTML: Record<Marcador['tipo'], string> = {
-  prestador: '<div style="background:#f26b1d" class="mk">🏍️</div>',
+  prestador: '<div style="background:var(--color-marca-400)" class="mk">🏍️</div>',
   carga: '<div style="background:#334155" class="mk">🚚</div>',
   yo: '<div class="mk-yo"></div>',
   pin: '<div class="mk-pin">📍</div>',
@@ -48,7 +48,7 @@ function pintar() {
   if (props.ruta.length > 1)
     L.polyline(
       props.ruta.map((p) => [p.lat, p.lng] as [number, number]),
-      { color: '#f26b1d', weight: 5, opacity: 0.8, dashArray: '8 8' },
+      { className: 'mk-ruta', weight: 5, opacity: 0.8, dashArray: '8 8' },
     ).addTo(capa)
   for (const m of props.marcadores) {
     const icono = L.divIcon({ html: HTML[m.tipo], className: '', iconSize: [34, 34], iconAnchor: m.tipo === 'pin' ? [17, 32] : [17, 17] })
@@ -101,6 +101,9 @@ onBeforeUnmount(() => {
   border-radius: 9999px;
   font-size: 15px;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}
+.ui-mapa .mk-ruta {
+  stroke: var(--color-marca-400);
 }
 .ui-mapa .mk-yo {
   margin: 8px;

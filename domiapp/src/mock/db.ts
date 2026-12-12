@@ -17,10 +17,12 @@ import type {
   Servicio,
   Usuario,
 } from '@/domain/types'
-import { crearSeed, sembrarModeracion } from './seed'
+import { esPrestador } from '@/domain/types'
+import { crearSeed, ponerPortes, sembrarModeracion } from './seed'
+import { vaciarArchivos } from '@/platform/archivos'
 import { emitir, escuchar } from './bus'
 
-export const DB_VERSION = 6
+export const DB_VERSION = 7
 const CLAVE = 'domiapp:db'
 /** Fuera de la base a propósito: el latido no debe disparar el aviso de "cambio" a las pestañas. */
 export const CLAVE_PRESENCIA = 'domiapp:presencia'
@@ -208,6 +210,12 @@ function cargar(): DB {
         guardar(migrada)
         return migrada
       }
+      // Tipo de moto en los domiciliarios de prueba, sin borrar lo demás.
+      if (db.version === 6 && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos)) {
+        const migrada = migrarDesdeV6(db)
+        guardar(migrada)
+        return migrada
+      }
     } catch {
       // datos dañados: se vuelve a sembrar
     }
@@ -242,6 +250,12 @@ export function migrarDesdeV5(vieja: DB): DB {
   db.bloqueos = db.bloqueos ?? []
   const t = db.reloj.baseSim + (Date.now() - db.reloj.baseReal) * db.reloj.velocidad
   sembrarModeracion(db, t)
+  return migrarDesdeV6(db)
+}
+
+/** Tipo de moto de los domiciliarios de prueba. */
+export function migrarDesdeV6(db: DB): DB {
+  ponerPortes(db.usuarios.filter(esPrestador))
   db.version = DB_VERSION
   return db
 }
@@ -275,6 +289,7 @@ export function reiniciar(): void {
   const nueva = crearNueva()
   guardar(nueva)
   cache = nueva
+  void vaciarArchivos()
   emitir({ tipo: 'db' })
 }
 

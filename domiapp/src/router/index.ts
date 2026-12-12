@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useSesion } from '@/stores/sesion'
+import { conDisenos } from '@/disenos/registro'
 import { resolverAcceso } from './acceso'
 
 const rutasDev: RouteRecordRaw[] = import.meta.env.DEV
@@ -79,7 +80,7 @@ const routes: RouteRecordRaw[] = [
 
 export const router = createRouter({
   history: createWebHistory(),
-  routes,
+  routes: conDisenos(routes),
   scrollBehavior: (_to, _from, guardada) => guardada ?? { top: 0 },
 })
 

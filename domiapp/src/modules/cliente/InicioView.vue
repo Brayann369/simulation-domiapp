@@ -92,7 +92,7 @@ const disponibles = computed(() => (prestadores.value ?? []).filter((p) => p.rol
     <div class="relative h-[42dvh]">
       <UiMap v-if="municipio" :centro="municipio.centro" :marcadores="marcadores" :zoom="15" />
       <UiSkeleton v-else alto="100%" class="rounded-none" />
-      <div class="pt-seguro pointer-events-none absolute inset-x-0 top-0 z-[500] p-4">
+      <div class="pt-seguro pointer-events-none absolute inset-x-0 top-0 z-10 p-4">
         <div class="pointer-events-auto tarjeta flex items-center gap-3 px-4 py-3">
           <div class="min-w-0 flex-1">
             <p class="text-sm text-stone-500">Hola,</p>
@@ -103,7 +103,7 @@ const disponibles = computed(() => (prestadores.value ?? []).filter((p) => p.rol
           <CampanaNotificaciones />
         </div>
       </div>
-      <div class="absolute bottom-8 left-4 z-[500] rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium shadow">
+      <div class="absolute bottom-8 left-4 z-10 rounded-full bg-white/95 px-3 py-1.5 text-sm font-medium shadow">
         🟢 {{ disponibles }} {{ disponibles === 1 ? 'domiciliario' : 'domiciliarios' }} en turno<template v-if="municipio"> en {{ municipio.nombre }}</template>
       </div>
     </div>

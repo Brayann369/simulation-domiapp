@@ -8,6 +8,7 @@ import type {
   Municipio,
   Negocio,
   Pedido,
+  PorteMoto,
   Prestador,
   Producto,
   Punto,
@@ -148,6 +149,7 @@ interface DatosPrestador {
   nombre: string
   celular: string
   vehiculo: TipoVehiculo
+  porte?: PorteMoto
   placa: string
   marca: string
   color: string
@@ -160,19 +162,27 @@ interface DatosPrestador {
 }
 
 const DOMICILIARIOS: DatosPrestador[] = [
-  { id: 'p-01', nombre: 'Carlos Ruiz Mendoza', celular: '3101000001', vehiculo: 'moto', placa: 'BRB12C', marca: 'Honda CB 125', color: 'Rojo', calificacion: 4.9, servicios: 1240, mesesAntiguedad: 18, responsable: true, activo: true },
-  { id: 'p-02', nombre: 'Diana Pinzón Rojas', celular: '3101000002', vehiculo: 'moto', placa: 'SNT45D', marca: 'Yamaha XTZ 150', color: 'Azul', calificacion: 4.8, servicios: 860, mesesAntiguedad: 14, responsable: true, activo: true },
+  { id: 'p-01', nombre: 'Carlos Ruiz Mendoza', celular: '3101000001', vehiculo: 'moto', porte: 'bajita', placa: 'BRB12C', marca: 'Honda CB 125', color: 'Rojo', calificacion: 4.9, servicios: 1240, mesesAntiguedad: 18, responsable: true, activo: true },
+  { id: 'p-02', nombre: 'Diana Pinzón Rojas', celular: '3101000002', vehiculo: 'moto', porte: 'grande', placa: 'SNT45D', marca: 'Yamaha XTZ 150', color: 'Azul', calificacion: 4.8, servicios: 860, mesesAntiguedad: 14, responsable: true, activo: true },
   { id: 'p-03', nombre: 'Fabio Vargas Silva', celular: '3101000003', vehiculo: 'carro', placa: 'GHT321', marca: 'Chevrolet Spark', color: 'Gris', calificacion: 4.7, servicios: 530, mesesAntiguedad: 11, responsable: true, activo: true },
-  { id: 'p-04', nombre: 'Yesid Moreno Patiño', celular: '3101000004', vehiculo: 'moto', placa: 'KLM78E', marca: 'Bajaj Boxer', color: 'Negro', calificacion: 4.6, servicios: 410, mesesAntiguedad: 9, activo: true },
-  { id: 'p-05', nombre: 'Luisa Fernanda Cely', celular: '3101000005', vehiculo: 'moto', placa: 'PQR23F', marca: 'Suzuki GN 125', color: 'Blanco', calificacion: 4.4, servicios: 290, mesesAntiguedad: 7 },
+  { id: 'p-04', nombre: 'Yesid Moreno Patiño', celular: '3101000004', vehiculo: 'moto', porte: 'bajita', placa: 'KLM78E', marca: 'Bajaj Boxer', color: 'Negro', calificacion: 4.6, servicios: 410, mesesAntiguedad: 9, activo: true },
+  { id: 'p-05', nombre: 'Luisa Fernanda Cely', celular: '3101000005', vehiculo: 'moto', porte: 'bajita', placa: 'PQR23F', marca: 'Suzuki GN 125', color: 'Blanco', calificacion: 4.4, servicios: 290, mesesAntiguedad: 7 },
   { id: 'p-06', nombre: 'Óscar Téllez Ríos', celular: '3101000006', vehiculo: 'motocarro', placa: 'MTC56G', marca: 'Bajaj RE', color: 'Verde', calificacion: 4.5, servicios: 340, mesesAntiguedad: 12, activo: true },
-  { id: 'p-07', nombre: 'Jhon Fredy Lozano', celular: '3101000007', vehiculo: 'moto', placa: 'TVS89H', marca: 'TVS Apache', color: 'Rojo', calificacion: 4.2, servicios: 150, mesesAntiguedad: 4 },
-  { id: 'p-08', nombre: 'Sandra Milena Ardila', celular: '3101000008', vehiculo: 'moto', placa: 'AKT34J', marca: 'AKT NKD', color: 'Negro', calificacion: 4.6, servicios: 220, mesesAntiguedad: 5 },
+  { id: 'p-07', nombre: 'Jhon Fredy Lozano', celular: '3101000007', vehiculo: 'moto', porte: 'grande', placa: 'TVS89H', marca: 'TVS Apache', color: 'Rojo', calificacion: 4.2, servicios: 150, mesesAntiguedad: 4 },
+  { id: 'p-08', nombre: 'Sandra Milena Ardila', celular: '3101000008', vehiculo: 'moto', porte: 'bajita', placa: 'AKT34J', marca: 'AKT NKD', color: 'Negro', calificacion: 4.6, servicios: 220, mesesAntiguedad: 5 },
   { id: 'p-09', nombre: 'Wilson Becerra Gil', celular: '3101000009', vehiculo: 'carro', placa: 'BCD456', marca: 'Renault Logan', color: 'Plateado', calificacion: 4.3, servicios: 95, mesesAntiguedad: 3 },
-  { id: 'p-10', nombre: 'Natalia Quiroga Peña', celular: '3101000010', vehiculo: 'moto', placa: 'HJK67L', marca: 'Honda Wave', color: 'Azul', calificacion: 4.1, servicios: 60, mesesAntiguedad: 2 },
-  { id: 'p-11', nombre: 'Edwin Garzón Cruz', celular: '3101000011', vehiculo: 'moto', placa: 'LMN90P', marca: 'Yamaha FZ', color: 'Gris', calificacion: 4.0, servicios: 35, mesesAntiguedad: 1 },
-  { id: 'p-12', nombre: 'Camilo Herrera Niño', celular: '3101000012', vehiculo: 'moto', placa: 'QRS12T', marca: 'Honda XR 150', color: 'Rojo', calificacion: 0, servicios: 0, mesesAntiguedad: 0, pendiente: true },
+  { id: 'p-10', nombre: 'Natalia Quiroga Peña', celular: '3101000010', vehiculo: 'moto', porte: 'bajita', placa: 'HJK67L', marca: 'Honda Wave', color: 'Azul', calificacion: 4.1, servicios: 60, mesesAntiguedad: 2 },
+  { id: 'p-11', nombre: 'Edwin Garzón Cruz', celular: '3101000011', vehiculo: 'moto', porte: 'grande', placa: 'LMN90P', marca: 'Yamaha FZ', color: 'Gris', calificacion: 4.0, servicios: 35, mesesAntiguedad: 1 },
+  { id: 'p-12', nombre: 'Camilo Herrera Niño', celular: '3101000012', vehiculo: 'moto', porte: 'grande', placa: 'QRS12T', marca: 'Honda XR 150', color: 'Rojo', calificacion: 0, servicios: 0, mesesAntiguedad: 0, pendiente: true },
 ]
+
+/** Pone el tipo de moto a los domiciliarios de prueba de una base anterior (si no cambiaron de vehículo). */
+export function ponerPortes(prestadores: Prestador[]): void {
+  for (const p of prestadores) {
+    const d = DOMICILIARIOS.find((x) => x.id === p.id && x.placa === p.vehiculo.placa)
+    if (d?.porte) p.vehiculo.porte = d.porte
+  }
+}
 
 const CONDUCTORES: DatosPrestador[] = [
   { id: 'k-01', nombre: 'Héctor Murillo Ávila', celular: '3102000001', vehiculo: 'camioneta', placa: 'UVW789', marca: 'Chevrolet LUV D-Max', color: 'Blanco', calificacion: 4.7, servicios: 180, mesesAntiguedad: 10, activo: true },
@@ -194,7 +204,7 @@ function crearPrestadores(r: () => number, ahora: number): Prestador[] {
     calificacion: d.calificacion,
     totalCalificaciones: Math.round(d.servicios * 0.7),
     cedula: String(1_000_000_000 + Math.floor(r() * 99_999_999)),
-    vehiculo: { tipo: d.vehiculo, placa: d.placa, marca: d.marca, color: d.color },
+    vehiculo: { tipo: d.vehiculo, porte: d.porte, placa: d.placa, marca: d.marca, color: d.color },
     documentos: documentos(d.pendiente ? 'pendiente' : 'aprobado'),
     responsable: Boolean(d.responsable),
     totalServicios: d.servicios,

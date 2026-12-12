@@ -186,7 +186,7 @@ const marcadorMapa = computed(() => [{ id: 'pin', punto: puntoMapa.value, tipo: 
         <button type="button" :class="CHIP" @click="abrirMapa">
           <MapPinned class="size-4" aria-hidden="true" /> Marcar en el mapa
         </button>
-        <button v-for="g in guardadas" :key="g.id" type="button" :class="CHIP" @click="elegir(`${g.etiqueta} · ${g.texto}`, g.punto)">
+        <button v-for="g in guardadas.filter((x) => !x.sinPunto)" :key="g.id" type="button" :class="CHIP" @click="elegir(`${g.etiqueta} · ${g.texto}`, g.punto)">
           <Bookmark class="size-4" aria-hidden="true" /> {{ g.etiqueta }}
         </button>
       </div>

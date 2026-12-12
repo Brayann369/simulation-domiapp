@@ -30,6 +30,7 @@ import {
   Navigation,
   Phone,
   Receipt,
+  ShoppingCart,
   Store,
   TriangleAlert,
   Undo2,
@@ -48,11 +49,13 @@ import UiSkeleton from '@/design/UiSkeleton.vue'
 import BotonEmergencia from '@/modules/compartido/BotonEmergencia.vue'
 import CalificarSheet from '@/modules/compartido/CalificarSheet.vue'
 import TarjetaCaso from '@/modules/compartido/TarjetaCaso.vue'
+import VerReferencia from '@/modules/compartido/VerReferencia.vue'
 import { useAhora } from '@/composables/useAhora'
 import { useDatos } from '@/composables/useDatos'
 import { CONFIG } from '@/domain/config'
 import { dinero, fechaHora, hora, nombreCorto } from '@/domain/formato'
 import { adelantoPasaTope, NOMBRE_FORMA_PAGO_PEDIDO } from '@/domain/rules/pedidos'
+import { lugarIncierto, NOMBRE_MOTO, NOMBRE_PAGA, textoViajero } from '@/domain/rules/llevarme'
 import { llego, minutosRestantes, posicionEn } from '@/domain/rules/ruta'
 import type { EstadoServicio } from '@/domain/types'
 import { abrirEnMapas } from '@/platform/mapas'
@@ -219,8 +222,10 @@ const posicion = computed(() => {
   if (vista.recorrido) return posicionEn(vista.recorrido, ahora.value)
   return vista.posicionPrestador ?? sesion.prestador?.ubicacion ?? vista.servicio.origen.punto
 })
-const minutos = computed(() => (v.value?.recorrido ? minutosRestantes(v.value.recorrido, ahora.value) : null))
-const enElPunto = computed(() => llegado.value || (!!v.value?.recorrido && llego(v.value.recorrido, ahora.value)))
+/** "Llevarme": el punto de esta etapa es aproximado o falta el destino; no hay trayecto que medir ni mostrar. */
+const incierto = computed(() => !!s.value && lugarIncierto(s.value, vaAlOrigen.value))
+const minutos = computed(() => (v.value?.recorrido && !incierto.value ? minutosRestantes(v.value.recorrido, ahora.value) : null))
+const enElPunto = computed(() => llegado.value || (!incierto.value && !!v.value?.recorrido && llego(v.value.recorrido, ahora.value)))
 
 const marcadores = computed(() => {
   if (!s.value || !posicion.value) return []
@@ -229,16 +234,18 @@ const marcadores = computed(() => {
         .map((e, i) => ({ e, i }))
         .filter(({ e }) => e.entregadaEn == null)
         .map(({ e, i }) => ({ id: `b${i}`, punto: e.destino.punto, tipo: 'destino' as const, titulo: `Entrega ${i + 1}` }))
-    : [{ id: 'b', punto: s.value.destino.punto, tipo: 'destino' as const, titulo: puntos.value.b }]
+    : lugarIncierto(s.value, false)
+      ? []
+      : [{ id: 'b', punto: s.value.destino.punto, tipo: 'destino' as const, titulo: puntos.value.b }]
   return [
-    { id: 'a', punto: s.value.origen.punto, tipo: 'origen' as const, titulo: puntos.value.a },
+    ...(lugarIncierto(s.value, true) ? [] : [{ id: 'a', punto: s.value.origen.punto, tipo: 'origen' as const, titulo: puntos.value.a }]),
     ...destinos,
     { id: 'yo', punto: posicion.value, tipo: 'yo' as const, titulo: 'Tú' },
   ]
 })
 const ruta = computed(() => {
   const hasta = v.value?.recorrido?.hasta ?? lugarEtapa.value?.punto
-  return posicion.value && hasta && !enElPunto.value ? [posicion.value, hasta] : []
+  return posicion.value && hasta && !enElPunto.value && !incierto.value ? [posicion.value, hasta] : []
 })
 
 /** Banner de la etapa: [lejos, en el punto]. */
@@ -310,9 +317,13 @@ const esperaRestante = computed(() =>
   llegado.value && v.value?.esperaNoShowHasta != null ? v.value.esperaNoShowHasta - ahora.value : null,
 )
 const esperaCumplida = computed(() => esperaRestante.value != null && esperaRestante.value <= 0)
+/** Llegó a la tienda o a donde se paga: hace la diligencia solo, nadie sale a recibirlo. */
+const enDiligencia = computed(
+  () => llegado.value && !s.value?.comprobante && ((esCompras.value && !enEntrega.value) || (esPago.value && enEntrega.value)),
+)
 /** El pasajero ya va en el vehículo: en el destino no hay espera (salvo entregar un niño). */
 const mostrarEspera = computed(() => {
-  if (esperaRestante.value == null) return false
+  if (esperaRestante.value == null || enDiligencia.value) return false
   // Ruta compartida: la espera es de la parada en curso; si ya se entregó (o no quedan), no hay a quién esperar.
   if (esRuta.value && enEntrega.value) return !!paradaActual.value && paradaActual.value.entregadaEn == null
   // Ya validó el código de entrega: solo falta cobrar y finalizar, no hay nadie a quien esperar.
@@ -449,7 +460,7 @@ async function enviarPrecio() {
   precioTexto.value = ''
   toasts.exito('Le enviamos el precio al cliente')
 }
-const esperandoPrecio = computed(() => s.value?.estado === 'acordando_precio' && s.value.precioPropuesto != null)
+const esperandoPrecio = computed(() => s.value?.precioPropuesto != null && !!puede.value?.proponerPrecio)
 
 // CU-26: cobrar y finalizar → CU-54
 const hojaCobro = ref(false)
@@ -468,10 +479,14 @@ const textoCobro = computed(() => {
   const valor = valorDe(s.value)
   if (esCompras.value) {
     const c = dinero(totalCompras.value)
-    return valor == null ? `Cobra compras ${c} + el precio acordado` : `Cobra compras ${c} + servicio ${dinero(valor)} = ${dinero(totalCompras.value + valor)}`
+    if (valor == null) return `Cobra compras ${c} + el precio acordado`
+    const como = s.value.formaPago === 'directo' ? ' en efectivo o por transferencia' : ''
+    return `Cobra compras ${c} + servicio ${dinero(valor)} = ${dinero(totalCompras.value + valor)}${como}`
   }
-  if (valor == null) return 'Cobra el precio acordado'
-  return s.value.formaPago === 'efectivo' ? `Cobra ${dinero(valor)} en efectivo` : `Cobra ${dinero(valor)} por transferencia`
+  const aQuien = s.value.paquete ? ` a ${NOMBRE_PAGA[s.value.paquete.paga].toLowerCase()}` : ''
+  if (valor == null) return `Cobra el precio acordado${aQuien}`
+  const como = { efectivo: 'en efectivo', transferencia: 'por transferencia', directo: 'en efectivo o por transferencia' }
+  return `Cobra ${dinero(valor)}${aQuien} ${como[s.value.formaPago]}`
 })
 /** Nunca se finaliza el traslado de un niño sin la foto de la entrega (CU-34). */
 const puedeFinalizar = computed(() => !!puede.value?.finalizar && (!esNino.value || !!s.value?.fotoEntrega))
@@ -499,6 +514,7 @@ watch(calificando, (abierto) => {
 
 // CU-67: cancelar servicio aceptado
 const hojaCancelar = ref(false)
+const comproAlgo = computed(() => esCompras.value && !!s.value?.listaCompras?.some((i) => i.comprado && !i.noHabia))
 async function cancelarServicio() {
   const ok = await hacer('cancelar', () => api.servicios.cancelarComoPrestador(id, 'otro'))
   if (ok === undefined) return
@@ -697,8 +713,8 @@ const textoFinal = computed(() => {
             </div>
           </div>
         </div>
-        <div class="mt-3 grid grid-cols-3 gap-2">
-          <button class="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl bg-stone-100 text-xs font-semibold active:bg-stone-200" @click="abrirMapas">
+        <div class="mt-3 grid gap-2" :class="incierto ? 'grid-cols-2' : 'grid-cols-3'">
+          <button v-if="!incierto" class="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl bg-stone-100 text-xs font-semibold active:bg-stone-200" @click="abrirMapas">
             <Navigation class="size-5" aria-hidden="true" />Abrir en mapas
           </button>
           <button
@@ -729,7 +745,10 @@ const textoFinal = computed(() => {
         <p class="font-semibold text-amber-900">Esperando que el cliente acepte {{ dinero(s.precioPropuesto!) }}</p>
       </div>
       <form v-else-if="puede?.proponerPrecio" class="tarjeta flex flex-col gap-3 p-4" @submit.prevent="enviarPrecio">
-        <label for="precio" class="font-bold">Registra el precio que acordaron en el chat</label>
+        <label for="precio" class="font-bold">{{ s.tarifaBase ? '¿El viaje es más largo? Propón otro precio' : 'Registra el precio que acordaron en el chat' }}</label>
+        <p v-if="s.tarifaBase" class="-mt-2 text-sm text-stone-500">
+          {{ s.sinAcuerdoBase ? 'El cliente no aceptó el cambio: sigue la tarifa base. Puedes proponer otro valor o cancelar sin castigo.' : `Hoy cobras la tarifa base de ${textoValor(s)}. Acuérdenlo antes de ${s.preferenciasCompra ? 'empezar a comprar' : 'salir'}.` }}
+        </p>
         <div class="flex items-center gap-2 rounded-2xl bg-stone-50 px-4 ring-1 ring-stone-200 focus-within:ring-2 focus-within:ring-marca-500">
           <span class="text-2xl font-extrabold text-stone-400">$</span>
           <input
@@ -772,6 +791,18 @@ const textoFinal = computed(() => {
             <p class="font-bold">Nadie ha aparecido</p>
             <button class="mt-1 min-h-11 text-sm font-bold text-peligro underline" @click="hojaNoShow = true">Cancelar sin penalidad</button>
           </template>
+        </div>
+      </div>
+
+      <div v-if="enDiligencia" class="tarjeta flex items-center gap-4 p-4" role="status">
+        <span class="flex size-14 shrink-0 items-center justify-center rounded-full bg-marca-50 text-marca-700">
+          <component :is="esPago ? Receipt : ShoppingCart" class="size-7" aria-hidden="true" />
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="font-bold">{{ esPago ? 'Haz el pago' : 'Haz las compras' }}</p>
+          <p class="text-sm text-stone-500">
+            {{ esPago ? 'Paga y sube la foto del recibo.' : s.listaCompras?.length ? 'Marca cada producto con su precio y sube la foto de la factura.' : 'Compra lo que te pidieron y sube la foto de la factura.' }}
+          </p>
         </div>
       </div>
 
@@ -892,6 +923,8 @@ const textoFinal = computed(() => {
           <div class="min-w-0 flex-1">
             <p class="text-xs text-stone-500">{{ puntos.a }}</p>
             <p class="font-semibold break-words">{{ s.origen.texto }}</p>
+            <UiBadge v-if="s.origen.sinPunto" tono="alerta" class="mt-1">No está en el mapa: sigue la referencia</UiBadge>
+            <VerReferencia :referencia="s.origen.referencia" titulo="Punto de recogida" class="mt-2" />
           </div>
         </div>
         <div class="flex items-start gap-3 rounded-2xl p-2" :class="!vaAlOrigen && 'bg-marca-50'">
@@ -899,18 +932,27 @@ const textoFinal = computed(() => {
           <div class="min-w-0 flex-1">
             <p class="text-xs text-stone-500">{{ esRuta ? (paradaActual ? `Entrega ${progresoRuta}` : puntos.b) : puntos.b }}</p>
             <p class="font-semibold break-words">{{ paradaActual?.destino.texto ?? s.destino.texto }}</p>
+            <p v-if="s.destinoPorDefinir" class="text-sm text-stone-600">{{ esNino ? 'El niño te dice a dónde va. Si hay dudas, llama a quien lo envió.' : 'Pregúntale al pasajero a dónde va.' }}</p>
+            <UiBadge v-if="s.destino.sinPunto" tono="alerta" class="mt-1">No está en el mapa: sigue la referencia</UiBadge>
+            <VerReferencia :referencia="s.destino.referencia" titulo="Destino" class="mt-2" />
           </div>
         </div>
         <p v-if="s.devolucion" class="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Devuelves al niño al punto A, con quien lo envió.</p>
         <p v-if="s.descripcion && !s.carga" class="text-sm">
           <span class="text-stone-500">{{ esPersonas ? 'Detalle: ' : 'Qué se lleva: ' }}</span>{{ s.descripcion }}
         </p>
+        <p v-if="s.viajero?.quien === 'otra'" class="text-sm"><span class="text-stone-500">Viaja: </span><b>{{ textoViajero(s.viajero) }}</b></p>
+        <p v-if="s.moto" class="text-sm"><span class="text-stone-500">Prefiere: </span><b>{{ NOMBRE_MOTO[s.moto] }}</b></p>
+        <VerReferencia v-if="s.viajero" :referencia="s.viajero.referencia" :titulo="esNino ? 'Sobre el niño' : 'Sobre quien viaja'" />
+        <p v-if="s.paquete && !s.descripcion" class="text-sm text-stone-600">El cliente no dijo qué se lleva. Pregúntale por el chat.</p>
+        <VerReferencia v-if="s.paquete" :referencia="s.paquete.referencia" titulo="El paquete" />
+        <p v-if="s.paquete" class="text-sm"><span class="text-stone-500">Le cobras a: </span><b>{{ NOMBRE_PAGA[s.paquete.paga] }}</b></p>
         <p v-if="s.recibe" class="text-sm"><span class="text-stone-500">Lo recibe: </span><b>{{ s.recibe.nombre }}</b></p>
         <p v-if="s.notas" class="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Notas: </b>{{ s.notas }}</p>
         <div class="flex items-center justify-between border-t border-stone-100 pt-3">
           <span v-if="esPedido" class="text-sm text-stone-600">{{ esRuta ? 'Domicilios de la ruta' : 'Domicilio' }}</span>
           <span v-else class="flex items-center gap-2 text-sm text-stone-600">
-            <component :is="s.formaPago === 'efectivo' ? Banknote : Landmark" class="size-5" aria-hidden="true" />{{ NOMBRE_PAGO[s.formaPago] }}
+            <component :is="s.formaPago === 'transferencia' ? Landmark : Banknote" class="size-5" aria-hidden="true" />{{ NOMBRE_PAGO[s.formaPago] }}
           </span>
           <span class="text-xl font-extrabold">{{ textoValor(s) }}</span>
         </div>
@@ -1021,8 +1063,14 @@ const textoFinal = computed(() => {
     <p v-if="s?.fueraDelPueblo" class="rounded-2xl bg-sky-50 p-4 text-sky-900">
       Es fuera del pueblo: <b>no cuenta como rechazo</b> ni se registra queja.
     </p>
+    <p v-else-if="s?.sinAcuerdoBase" class="rounded-2xl bg-sky-50 p-4 text-sky-900">
+      No hubo acuerdo de precio: <b>no cuenta como rechazo</b> ni se registra queja.
+    </p>
     <p v-else class="rounded-2xl bg-rose-50 p-4 text-rose-900">
       <b>Cuenta como rechazo y se registra una queja</b> en tu contra. El servicio buscará otro prestador.
+    </p>
+    <p v-if="comproAlgo" class="mt-3 rounded-2xl bg-amber-50 p-4 text-amber-900">
+      <b>Ya marcaste compras{{ totalCompras > 0 ? ` por ${dinero(totalCompras)}` : '' }}.</b> Si cancelas, comunícate con atención al cliente para resolverlo.
     </p>
     <div class="mt-5 flex flex-col gap-2">
       <UiButton bloque @click="hojaCancelar = false">Seguir con el servicio</UiButton>

@@ -21,6 +21,7 @@ En el navegador de escritorio la app se ve centrada como un teléfono de 430 px;
 - **Simulador** (`/sim`, solo en desarrollo, botón flotante): reloj (x1/x10/x60, +5 min, +1 h, día siguiente), entrar como cualquier cuenta, acciones del administrador y del negocio, escenarios (nadie acepta, falta el código, precio sin acuerdo…), comportamiento de los bots, bitácora y **Reiniciar todos los datos**.
 - **Dos teléfonos**: en `/sim` toca *Abrir otro teléfono* (o abre otra pestaña) y entra con otra cuenta. El guion completo está en `docs/demos/v4-v5.md`.
 - **Catálogo de componentes**: `/design`.
+- **Diseños** (botón morado debajo del simulador, solo en desarrollo): cambia entre los diseños de la pantalla actual. El Diseño 1 es la vista original; los demás son clones en `src/disenos/<nombre de la ruta>/Diseno<N>.vue` (con el tipo si la ruta lo tiene, p. ej. `c-pedir.llevarme`) y se registran solos.
 
 ## Cuentas de prueba
 

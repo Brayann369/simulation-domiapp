@@ -166,7 +166,7 @@ function pasosV6(c: Ctx, s: Servicio, pid: string): boolean {
   if (esCompras(s) && puedeEditarCompras(s)) {
     const lista = s.listaCompras ?? []
     if (lista.some((i) => !i.comprado && !i.noHabia)) {
-      if (cuando(c, s, 'compras:marcar', 15_000)) {
+      if (cuando(c, s, `compras:marcar:${pid}`, 15_000)) {
         const [a, b] = cfg.preciosCompraAltos ? PRECIO_RENGLON.alto : PRECIO_RENGLON.normal
         const items = lista.map((i, k) =>
           // Si la lista es larga, a veces no hay uno (CU-43 2b); nunca en el escenario de compra cara.
@@ -183,8 +183,8 @@ function pasosV6(c: Ctx, s: Servicio, pid: string): boolean {
       const msgs = N.mensajesVisibles(db, s.id)
       const iAviso = msgs.findIndex((m) => m.texto === AVISO_TOPE)
       if (iAviso < 0) {
-        if (cuando(c, s, 'compras:aviso', 4_000)) intentar(c, s, () => N.enviarMensaje(db, s, pid, { texto: AVISO_TOPE }, t))
-      } else if (msgs.slice(iAviso + 1).some((m) => m.de === 'cliente') && cuando(c, s, 'compras:recibida', 6_000)) {
+        if (cuando(c, s, `compras:aviso:${pid}`, 4_000)) intentar(c, s, () => N.enviarMensaje(db, s, pid, { texto: AVISO_TOPE }, t))
+      } else if (msgs.slice(iAviso + 1).some((m) => m.de === 'cliente') && cuando(c, s, `compras:recibida:${pid}`, 6_000)) {
         // Un cliente real respondió en el chat: el bot da por recibida la transferencia, como lo haría
         // un prestador real con el botón de la app (CU-46).
         intentar(c, s, () => {
@@ -194,7 +194,7 @@ function pasosV6(c: Ctx, s: Servicio, pid: string): boolean {
       }
       return true // espera a que el cliente acuerde (CU-46)
     }
-    if (cuando(c, s, 'compras:factura', 10_000)) {
+    if (cuando(c, s, `compras:factura:${pid}`, 10_000)) {
       const comprados = lista.filter((i) => i.comprado && !i.noHabia)
       intentar(c, s, () => N.subirComprobante(db, s, pid, fotoFactura(comprados, total), total, t))
     }
@@ -277,14 +277,23 @@ function botCliente(c: Ctx, s: Servicio): void {
     return
   }
 
+  // "Llevarme" con tarifa base: el prestador propuso otro precio antes de salir.
+  if (s.estado === 'en_camino_recoger' && s.precioPropuesto !== undefined) {
+    const valor = s.precioPropuesto
+    const vez = s.eventos.filter((e) => e.tipo === 'precio_propuesto').length
+    if (cuando(c, s, `responder-base:${vez}`, 5_000))
+      intentar(c, s, () => N.responderPrecio(db, s, cid, valor <= cfg.aceptarPrecioHasta, t))
+    return
+  }
+
   // CU-46: la compra pasa de $100.000. Con prestador bot, el cliente acuerda cuando le avisan;
   // con prestador real, le dice que transfiere y el prestador lo marca en la app.
   if (esCompras(s) && s.estado === 'en_camino_recoger' && !s.comprobante && pasaTope(totalCompras(s)) && !s.transferenciaAcordada) {
     const prestadorReal = Boolean(s.prestadorId && esReal(s.prestadorId))
     if (prestadorReal) {
-      if (cuando(c, s, 'compras:transfiero', 6_000))
+      if (cuando(c, s, `compras:transfiero:${s.prestadorId}`, 6_000))
         intentar(c, s, () => N.enviarMensaje(db, s, cid, { texto: 'Listo, ya te hago la transferencia. Márcalo en la app cuando te llegue' }, t))
-    } else if (N.mensajesVisibles(db, s.id).some((m) => m.texto === AVISO_TOPE) && cuando(c, s, 'compras:acordar', 6_000)) {
+    } else if (N.mensajesVisibles(db, s.id).some((m) => m.texto === AVISO_TOPE) && cuando(c, s, `compras:acordar:${s.prestadorId}`, 6_000)) {
       intentar(c, s, () => {
         N.enviarMensaje(db, s, cid, { texto: 'Listo, ya te transferí' }, t)
         N.acordarTransferencia(db, s, cid, t)

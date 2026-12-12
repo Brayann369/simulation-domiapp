@@ -9,6 +9,46 @@ export interface Punto {
   lng: number
 }
 
+/** Video o audio guardado en platform/archivos.ts. */
+export interface ArchivoGuardado {
+  id: string
+  segundos: number
+}
+
+/** Ayudas para encontrar un lugar o reconocer a quien viaja. La foto es un data URL. */
+export interface Referencia {
+  texto?: string
+  foto?: string
+  video?: ArchivoGuardado
+  audio?: ArchivoGuardado
+}
+
+/** Un punto del servicio (origen o destino). */
+export interface Lugar {
+  texto: string
+  punto: Punto
+  /** El cliente escribió la dirección y no está en el mapa: `punto` es solo aproximado (centro del pueblo). */
+  sinPunto?: boolean
+  referencia?: Referencia
+}
+
+/** "Llevarme": para quién es el viaje. */
+export interface Viajero {
+  quien: 'yo' | 'nino' | 'otra'
+  /** Nombre, si viaja otra persona. */
+  nombre?: string
+  /** Foto o audio para reconocerlo o dar instrucciones. */
+  referencia?: Referencia
+}
+
+/** "Recoger un paquete" (Diseños 2 y 3). */
+export interface Paquete {
+  /** A quién le cobra el domiciliario: a quien hizo el pedido o a quien recibe. */
+  paga: 'cliente' | 'recibe'
+  /** Foto o audio del paquete. */
+  referencia?: Referencia
+}
+
 export interface Municipio {
   id: Id
   nombre: string
@@ -34,6 +74,10 @@ export interface DireccionGuardada {
   texto: string
   referencia?: string
   punto: Punto
+  /** `punto` es aproximado (ver Lugar.sinPunto). */
+  sinPunto?: boolean
+  /** Foto, video y audio de la referencia. */
+  adjuntos?: Omit<Referencia, 'texto'>
 }
 
 export type Rol = 'cliente' | 'domiciliario' | 'conductor_carga'
@@ -99,8 +143,13 @@ export type TipoVehiculo =
   | 'camion'
   | 'motocarro_carga'
 
+/** Altura de la moto: hay quien no alcanza a subirse a una alta y quien necesita más espacio. */
+export type PorteMoto = 'grande' | 'bajita'
+
 export interface Vehiculo {
   tipo: TipoVehiculo
+  /** Solo en motos. Sin dato no se sabe cuál es. */
+  porte?: PorteMoto
   placa: string
   marca: string
   color: string
@@ -339,7 +388,8 @@ export type TipoServicio = 'personas' | 'pedido' | 'mandado' | 'acarreo'
 /** Variante de mandado (P07). En V4 solo existe 'paquete' (CU-44). */
 export type SubtipoMandado = 'paquete' | 'compras' | 'pago'
 /** CU-49 / RN-39: cómo le paga el cliente al prestador (DomiApp no recibe ese dinero). */
-export type FormaPago = 'efectivo' | 'transferencia'
+/** 'directo': el cliente no eligió; le paga al prestador en efectivo o por transferencia. */
+export type FormaPago = 'efectivo' | 'transferencia' | 'directo'
 
 export type EstadoServicio =
   | 'programado'
@@ -411,6 +461,20 @@ export interface ItemCompra {
   precio?: number
   /** "No había" (CU-43 2b). */
   noHabia?: boolean
+  // --- Diseños 2 y 3 ---
+  /** Dónde comprarlo, si el cliente lo sabe. */
+  lugar?: string
+  foto?: string
+  audio?: ArchivoGuardado
+}
+
+/** "Mandado de compras" (Diseños 2 y 3): lo que el cliente pide para toda la lista. */
+export interface PreferenciasCompra {
+  /** Qué hacer cuando no hay un producto. */
+  siNoHay: 'preguntar' | 'parecido' | 'no_llevar'
+  /** El cliente cree que la compra pasa del tope que adelanta el domiciliario. */
+  pasaTope?: boolean
+  audioNotas?: ArchivoGuardado
 }
 
 /** CU-45: pago de servicios o consignación. */
@@ -453,8 +517,8 @@ export interface Servicio {
   clienteId: Id
   prestadorId?: Id
   negocioId?: Id
-  origen: { texto: string; punto: Punto }
-  destino: { texto: string; punto: Punto }
+  origen: Lugar
+  destino: Lugar
   /** Qué se lleva o qué se necesita (p. ej. "Sobre con documentos"). */
   descripcion?: string
   /** Notas del cliente para el prestador. */
@@ -528,11 +592,29 @@ export interface Servicio {
   /** Índice de la entrega en curso (rutas compartidas). */
   entregaActual?: number
   rutaId?: Id
+
+  // --- "Llevarme" con destino opcional (Diseños 2 y 3) ---
+  /** El cliente aún no dijo a dónde va; `destino.punto` repite el origen. */
+  destinoPorDefinir?: boolean
+  viajero?: Viajero
+  /** Moto que prefiere el cliente. Si no hay, va otra. */
+  moto?: PorteMoto
+  /** "Recoger un paquete" pedido con los Diseños 2 y 3. */
+  paquete?: Paquete
+  /** "Mandado de compras" pedido con los Diseños 2 y 3. */
+  preferenciasCompra?: PreferenciasCompra
+  /** Se cobra la tarifa base porque falta el destino o un punto exacto; puede acordarse otro precio al recoger. */
+  tarifaBase?: boolean
+  /** Ya acordaron un precio distinto de la base: no se vuelve a proponer. */
+  precioAcordado?: boolean
+  /** El cliente no aceptó cambiar la base: el prestador puede cancelar sin castigo. */
+  sinAcuerdoBase?: boolean
 }
 
 // ---------- Chat del servicio (CU-28, RN-21) ----------
 
-export type TipoMensaje = 'texto' | 'foto' | 'ubicacion' | 'precio' | 'sistema'
+/** 'lista': la lista de compras; el contenido se lee de `Servicio.listaCompras` para no repetir las fotos. */
+export type TipoMensaje = 'texto' | 'foto' | 'video' | 'audio' | 'ubicacion' | 'precio' | 'lista' | 'sistema'
 
 export interface MensajeChat {
   id: Id
@@ -541,6 +623,8 @@ export interface MensajeChat {
   tipo: TipoMensaje
   texto?: string
   foto?: string
+  video?: ArchivoGuardado
+  audio?: ArchivoGuardado
   punto?: Punto
   /** Tarjeta de precio (CU-19). */
   precio?: { valor: number; estado: 'propuesto' | 'aceptado' | 'rechazado' }

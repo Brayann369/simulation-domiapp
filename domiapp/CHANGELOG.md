@@ -1,5 +1,19 @@
 # Cambios
 
+## Sin versión: diseños para comparar
+- Botón para cambiar el diseño de la pantalla actual (solo en desarrollo). El Diseño 1 es siempre la vista original.
+- "Llevarme", Diseños 2 y 3: destino opcional con tarifa base de $3.500, direcciones escritas a mano, referencias con texto, foto, video (20 s) y audio (60 s), direcciones guardadas con su referencia, y quién viaja (yo, un niño u otra persona).
+- "Llevarme", Diseño 2 corregido: sin la opción de niño; nombre, nota, foto y audio opcionales para otra persona; y elegir moto (cualquiera por defecto, grande o bajita) en vez de la forma de pago (le paga directo al domiciliario). La moto pedida se busca primero; si no hay, va otra y se le avisa al cliente.
+- "Recoger un paquete", Diseños 2 y 3: advertencia y referencia (nota, foto o audio) si la dirección no está en el mapa, direcciones guardadas como atajo, todo opcional sobre el paquete con respuestas rápidas, quién paga (quien pide o quien recibe) en vez de la forma de pago, y resumen en el chat. Sin punto en el mapa se cobra la base de $4.000. El Diseño 3 lo pide todo en una pantalla y resume en una guía de envío.
+- "Mandado de compras", Diseños 2 y 3: consejos al inicio y al final en vez de "Dónde comprar" y de la forma de pago; cada producto con cantidad, lugar, foto y audio (vale con el nombre, con solo un audio, o con una foto y la cantidad); qué hacer si no hay algo; notas con texto o audio; y aviso de que la compra puede pasar de $100.000, que el domiciliario ve antes de aceptar. La lista llega al chat en un solo mensaje. Cada lugar distinto después del primero suma $1.000 y se avisa al armar la lista. El Diseño 3 estrena estilo: libreta de mercado.
+- Un niño puede viajar sin destino definido: se lo dice al domiciliario. Siguen el responsable, la foto de la entrega y la emergencia.
+- Al aceptar, el resumen del cliente entra como primeros mensajes del chat; si cambia el domiciliario, el nuevo también lo recibe.
+- Con tarifa base, el domiciliario puede proponer otro precio hasta validar el código de recogida (en compras, hasta marcar la primera). Si el cliente no acepta, sigue la base y puede cancelar sin castigo.
+- Botón para probar el color de la app (solo en desarrollo): nueve colores o cualquiera. Cambia íconos, marcos, barras, botones, logo y mapa. Los Diseños 3 conservan sus colores.
+- Corregido: si el domiciliario cancela con compras hechas, el siguiente recibe la lista desde cero (sin marcas, precios ni transferencia acordada). El caso en atención al cliente queda con quien canceló y dice que el mandado sigue; antes de cancelar se le advierte.
+- Corregido: en el inicio y en el seguimiento, lo que flota sobre el mapa (saludo, "domiciliarios en turno", Volver) ya no queda encima de las hojas que suben desde abajo.
+- Corregido: en el lugar de compra y en el de pago ya no sale la espera de 3 minutos ni "Nadie ha aparecido", y al cliente le dice que llegó al lugar de compra o de pago.
+
 ## v0.8.0: Fase 5, V8 (moderación, historial y preparación para celular)
 - Actividad con filtros por tipo y estado; detalle con la línea de tiempo del servicio, sin datos del prestador (RN-23).
 - Bloquear a un domiciliario y desbloquearlo; el motor de asignación nunca más se lo ofrece (CU-57, RN-24).

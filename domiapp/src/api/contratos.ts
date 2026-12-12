@@ -1,6 +1,8 @@
 // Contratos de la API. Las vistas y stores solo conocen estas interfaces; hoy las implementa
 // mock/server y mañana una implementación HTTP con las mismas firmas.
 import type {
+  ArchivoGuardado,
+  PreferenciasCompra,
   EntregaRuta,
   EstadoRuta,
   FormaPagoPedido,
@@ -15,8 +17,11 @@ import type {
   DireccionGuardada,
   Calificacion,
   FormaPago,
+  Lugar,
   MensajeChat,
   Municipio,
+  Paquete,
+  PorteMoto,
   Recorrido,
   Servicio,
   SubtipoMandado,
@@ -31,6 +36,7 @@ import type {
   TipoVehiculo,
   Usuario,
   Vehiculo,
+  Viajero,
 } from '@/domain/types'
 
 export type ProveedorSocial = 'google' | 'apple'
@@ -209,10 +215,7 @@ export interface RodamientoApi {
 
 // ---------- V4 / V5: núcleo del servicio (P03, P04) ----------
 
-export interface LugarServicio {
-  texto: string
-  punto: Punto
-}
+export type LugarServicio = Lugar
 
 /** CU-17: lo que el cliente pide. */
 export interface SolicitudServicio {
@@ -238,7 +241,8 @@ export interface SolicitudServicio {
   /** CU-47: responsable elegido (obligatorio en paraNino y en mandado 'pago'). */
   responsableId?: string
   /** CU-43 */
-  listaCompras?: { texto: string; cantidad?: string }[]
+  /** `lugar`, `foto` y `audio` solo se leen si llega `preferenciasCompra`; entonces `texto` puede ir vacío. */
+  listaCompras?: { texto: string; cantidad?: string; lugar?: string; foto?: string; audio?: ArchivoGuardado }[]
   lugares?: string[]
   /** CU-45 */
   pago?: { que: string; donde: string; valor: number }
@@ -253,6 +257,19 @@ export interface SolicitudServicio {
   programadoPara?: number
   /** CU-71: ruta compartida con N entregas y comisión de $400 (RN-17). */
   ruta?: { entregas: number; destinoMunicipio: string }
+  // --- "Llevarme" con destino opcional (Diseños 2 y 3); se ignoran en los demás tipos ---
+  /** Aún no sabe a dónde va: se ignora `destino` y se cobra la tarifa base. */
+  destinoPorDefinir?: boolean
+  /** Para quién es el viaje. Si llega, el resumen del pedido se publica en el chat al aceptar. */
+  viajero?: Viajero
+  /** Moto que prefiere; sin elegir, va cualquiera. No cambia el precio. */
+  moto?: PorteMoto
+  // --- "Recoger un paquete" (Diseños 2 y 3) ---
+  /** Si llega, las direcciones pueden no tener punto y el resumen se publica en el chat al aceptar. */
+  paquete?: Paquete
+  // --- "Mandado de compras" (Diseños 2 y 3) ---
+  /** Si llega, los lugares salen de la lista, el destino puede no tener punto y el resumen se publica en el chat al aceptar. */
+  preferenciasCompra?: PreferenciasCompra
 }
 
 /** CU-18 */
@@ -267,6 +284,10 @@ export interface Cotizacion {
   duracionMin: number
   /** Prestadores del tipo correcto disponibles ahora (informativo). */
   prestadoresDisponibles: number
+  /** Tarifa base: falta el destino o un punto exacto, así que `distanciaM` y `duracionMin` no aplican. */
+  tarifaBase?: boolean
+  /** "Llevarme": motos de cada tipo disponibles ahora (informativo). */
+  motos?: Record<PorteMoto, number>
 }
 
 /** Lo que el cliente ve del prestador asignado (CU-17 paso 7). Sin celular (RN-22). */
@@ -276,7 +297,7 @@ export interface PrestadorPublico {
   nombre: string
   foto?: string
   rol: 'domiciliario' | 'conductor_carga'
-  vehiculo: { tipo: string; placa: string; marca: string; color: string }
+  vehiculo: { tipo: string; placa: string; marca: string; color: string; porte?: PorteMoto }
   calificacion: number
   totalServicios: number
   /** Para mostrar la antigüedad ("hace 2 años"). */
@@ -404,6 +425,8 @@ export interface ResponsableDisponible extends PrestadorPublico {
 /** CU-21: oferta que le llega al prestador. */
 export interface OfertaServicio {
   servicioId: string
+  /** "Llevarme": moto que prefiere el cliente. */
+  moto?: PorteMoto
   tipo: TipoServicio
   subtipo?: SubtipoMandado
   origen: LugarServicio
@@ -437,6 +460,13 @@ export interface OfertaServicio {
   programadoPara?: number
   /** CU-71: ruta compartida con N entregas y comisión de $400 (RN-17). */
   ruta?: { entregas: number; destinoMunicipio: string }
+  // --- "Llevarme" con destino opcional. Las fotos, videos y audios no van en la oferta. ---
+  destinoPorDefinir?: boolean
+  tarifaBase?: boolean
+  /** "Recoger un paquete" (Diseños 2 y 3): a quién le cobra. */
+  paga?: Paquete['paga']
+  /** "Mandado de compras" (Diseños 2 y 3): dónde comprar y si el cliente cree que pasa del tope. */
+  compras?: { lugares: string[]; pasaTope: boolean }
 }
 
 export interface ResultadoCancelacion {

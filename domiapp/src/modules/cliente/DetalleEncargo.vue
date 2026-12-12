@@ -8,6 +8,9 @@ import UiBadge from '@/design/UiBadge.vue'
 import UiBottomSheet from '@/design/UiBottomSheet.vue'
 import { dinero } from '@/domain/formato'
 import { CONFIG } from '@/domain/config'
+import { SI_NO_HAY } from '@/domain/rules/compras'
+import DetalleProducto from '@/modules/compartido/DetalleProducto.vue'
+import Reproductor from '@/modules/compartido/Reproductor.vue'
 import { TAMANO_CARGA, terminado, tipoPedidoDe } from './servicio'
 
 const props = defineProps<{ vista: VistaServicio }>()
@@ -63,14 +66,22 @@ const hojaFoto = computed({
           <AlertTriangle v-else-if="i.noHabia" class="size-3.5" />
           <CircleDashed v-else class="size-5" />
         </span>
-        <span class="min-w-0 flex-1 break-words" :class="i.noHabia && 'text-stone-400 line-through'">
-          <template v-if="i.cantidad">{{ i.cantidad }} · </template>{{ i.texto }}
-        </span>
+        <div class="min-w-0 flex-1 break-words">
+          <span :class="i.noHabia && 'text-stone-400 line-through'"><template v-if="i.cantidad">{{ i.cantidad }} · </template>{{ i.texto }}</span>
+          <DetalleProducto :producto="i" class="mt-1" @foto="fotoAbierta = { src: $event, titulo: i.texto }" />
+        </div>
         <span v-if="i.comprado && i.precio != null" class="shrink-0 font-semibold tabular-nums">{{ dinero(i.precio) }}</span>
         <UiBadge v-else-if="i.noHabia" tono="neutro">No había</UiBadge>
         <span v-else class="sr-only">Pendiente</span>
       </li>
     </ul>
+    <div v-if="s.preferenciasCompra" class="mt-1 flex flex-col gap-2 border-t border-stone-100 pt-3 text-sm text-stone-600">
+      <p>Si no hay algo: <b class="text-tinta">{{ SI_NO_HAY[s.preferenciasCompra.siNoHay].cliente.toLowerCase() }}</b></p>
+      <Reproductor v-if="s.preferenciasCompra.audioNotas" tipo="audio" :archivo="s.preferenciasCompra.audioNotas" etiqueta="Audio: tus notas" />
+      <p v-if="s.preferenciasCompra.pasaTope && !s.transferenciaAcordada && !pasaTope && s.estado === 'en_camino_recoger'" class="rounded-2xl bg-amber-50 p-3 text-amber-900" role="status">
+        Avisaste que pasa de {{ dinero(tope) }}. Acuérdalo por el chat antes de que compre.
+      </p>
+    </div>
     <div class="mt-2 flex items-center justify-between gap-3 border-t border-stone-100 pt-3">
       <span class="text-stone-500">Total de compras</span>
       <span class="text-lg font-extrabold tabular-nums">{{ dinero(totalCompras) }}</span>

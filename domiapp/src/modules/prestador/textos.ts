@@ -133,6 +133,7 @@ export const esFinal = (e: EstadoServicio) => ESTADOS_FINALES.includes(e)
 export const NOMBRE_PAGO: Record<FormaPago, string> = {
   efectivo: 'Efectivo',
   transferencia: 'Transferencia',
+  directo: 'Efectivo o transferencia',
 }
 
 /** 850 m · 2,3 km */

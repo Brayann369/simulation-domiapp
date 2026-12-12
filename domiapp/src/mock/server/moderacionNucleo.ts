@@ -141,15 +141,15 @@ export function vistaQueja(db: DB, q: Queja, paraUsuarioId: string): QuejaVista 
 
 // ---------- Casos en atención al cliente (CU-61) ----------
 
-/** Abre un caso (si ya hay uno abierto igual para ese servicio, lo devuelve) y avisa a quienes lo ven. */
+/** Abre un caso y avisa a quienes lo ven. Si ya hay uno abierto igual para ese servicio lo devuelve, salvo con `aparte`. */
 export function abrirCaso(
   db: DB,
   s: Servicio,
-  d: { titulo: string; motivo: string; usuarioIds: (string | undefined)[]; quejaId?: string },
+  d: { titulo: string; motivo: string; usuarioIds: (string | undefined)[]; quejaId?: string; aparte?: boolean },
   t: number,
 ): Caso {
   const usuarioIds = [...new Set(d.usuarioIds.filter((x): x is string => Boolean(x)))]
-  const igual = db.casos.find((c) => c.servicioId === s.id && c.titulo === d.titulo && c.estado === 'abierto')
+  const igual = !d.aparte && db.casos.find((c) => c.servicioId === s.id && c.titulo === d.titulo && c.estado === 'abierto')
   if (igual) {
     igual.usuarioIds = [...new Set([...igual.usuarioIds, ...usuarioIds])]
     return igual

@@ -137,6 +137,52 @@ Recurso: `/servicios/{id}`. Toda respuesta `VistaServicio` ya viene filtrada par
 | `llamar` | `POST /servicios/{id}/llamadas` | — | `{ conectada }` + datos de la llamada enmascarada (ver `migracion-movil.md`) | `no_permitido` |
 | `emergencia` | `POST /servicios/{id}/emergencias` | `{ punto }` (ubicación actual) | `{ contactoAvisado }` | `no_permitido` |
 
+### "Llevarme" con destino opcional (Diseños 2 y 3)
+
+Campos opcionales de `SolicitudServicio` y `Servicio`; solo aplican a `tipo: 'personas'`.
+
+| Campo | Regla |
+| --- | --- |
+| `origen` / `destino`: `sinPunto`, `referencia { texto?, foto?, video?, audio? }` | `sinPunto`: dirección escrita a mano, el servidor pone el centro del pueblo como punto aproximado. Sin ninguna referencia responde `datos_invalidos`. |
+| `destinoPorDefinir` | Se ignora `destino`. También se permite con `paraNino`. |
+| `viajero { quien: 'yo' \| 'nino' \| 'otra', nombre?, referencia? }` | `nombre` es opcional con `otra` (el Diseño 3 lo exige en la pantalla). Si viene, `aceptar` publica el resumen como primeros mensajes del chat. |
+| `moto: 'grande' \| 'bajita'` | Opcional, no cambia el precio. Se ofrece primero a esas motos, luego a otras y al final a otros vehículos. Usa `Vehiculo.porte`, que hoy solo tienen los domiciliarios de prueba: falta pedirlo en el registro. `Cotizacion.motos` dice cuántas hay de cada tipo. |
+| `formaPago: 'directo'` | El cliente no eligió: paga en efectivo o por transferencia. Solo en `personas` y en el paquete y las compras de los Diseños 2 y 3. |
+| `tarifaBase` (respuesta) | Falta el destino o algún punto y nada conocido queda fuera del pueblo: se cobra el mínimo del pueblo. `proponerPrecio` y `responderPrecio` valen también en `en_camino_recoger`. |
+| `precioAcordado`, `sinAcuerdoBase` (respuesta) | El cliente aceptó o no otro precio. Con `sinAcuerdoBase`, cancelar no cuenta como rechazo ni genera queja. |
+
+La oferta (`OfertaServicio`) nunca incluye referencias: solo las ve quien acepta, y se ocultan al terminar el servicio. `DireccionGuardada` gana `sinPunto` y `adjuntos { foto?, video?, audio? }`.
+
+### "Recoger un paquete" (Diseños 2 y 3)
+
+| Campo | Regla |
+| --- | --- |
+| `paquete { paga: 'cliente' \| 'recibe', referencia? }` | Solo con `tipo: 'mandado'` y `subtipo: 'paquete'`. `paga` dice a quién le cobra el domiciliario. Si viene, `origen` y `destino` aceptan `sinPunto` y `referencia` con las reglas de arriba, vale `formaPago: 'directo'` y `aceptar` publica el resumen en el chat. Sin él, el paquete funciona como en el Diseño 1. |
+| `descripcion` | Opcional: la oferta avisa si falta. |
+| `destino` | Obligatorio: se ignora `destinoPorDefinir`. |
+| `tarifaBase` (respuesta) | Falta un punto: se cobra el mínimo de los mandados ($4.000), con las mismas reglas para acordar otro precio. |
+| `paga` (oferta) | A quién le cobra. Las referencias no van en la oferta. |
+
+### "Mandado de compras" (Diseños 2 y 3)
+
+| Campo | Regla |
+| --- | --- |
+| `preferenciasCompra { siNoHay: 'preguntar' \| 'parecido' \| 'no_llevar', pasaTope?, audioNotas? }` | Solo con `tipo: 'mandado'` y `subtipo: 'compras'`. Si viene, `destino` acepta `sinPunto` y `referencia`, vale `formaPago: 'directo'` y `aceptar` publica el resumen y la lista en el chat. Sin él, las compras funcionan como en el Diseño 1. |
+| `listaCompras[] { texto, cantidad?, lugar?, foto?, audio? }` | Una fila vale con `texto`, con solo `audio`, o con `foto` y `cantidad`; las vacías se ignoran. Sin `texto`, el servidor la nombra "Producto 2 (audio)". Hasta 40 filas y 15 fotos. |
+| `lugares` | Se ignora lo que envíe el cliente: salen de las filas, sin repetir (no distingue mayúsculas ni tildes). |
+| `tarifaBase` (respuesta) | Dirección sin punto: $4.000 más los recargos por lugares y productos. Se puede acordar otro precio hasta que el domiciliario marque la primera compra. |
+| `puedeV6.acordarTransferencia` | Con `pasaTope`, también antes de que la suma pase de $100.000. |
+| `compras { lugares, pasaTope }` (oferta) | Sin fotos, audios ni notas. |
+| Mensaje `tipo: 'lista'` (chat) | No repite los datos: se pinta con `Servicio.listaCompras`. |
+
+Al terminar el servicio se ocultan las fotos y los audios de la lista, salvo si el chat se reabre por un reclamo.
+
+### Si el domiciliario cancela con compras hechas (todos los diseños)
+
+`cancelacion-prestador` quita `comprado`, `precio` y `noHabia` de la lista y `transferenciaAcordada`: el siguiente domiciliario compra todo desde el inicio. Abre el caso "Compras a medias", que ven el cliente y quien canceló, no el siguiente. Si cancela el cliente, el mandado termina y el caso es "Mandado cancelado con compras".
+
+En el lugar de compra (`en_camino_recoger`) y en el de pago (`en_camino_entregar` sin comprobante) no hay a quién esperar: `cancelarPorNoShow` es `false` y `esperaNoShowHasta` se ignora.
+
 ## `chat` · `ChatApi` (CU-28, RN-21)
 
 | Método | Ruta | Cuerpo | Respuesta | Errores |
@@ -211,7 +257,9 @@ Hoy las fotos viajan como `data:` JPEG comprimido (`platform/camera.ts`, 640 px,
 1. `POST /archivos` con `multipart/form-data` (`tipo`: `documento` | `selfie` | `comprobante` | `factura` | `recibo` | `entrega` | `chat` | `queja` | `carga`) → `{ id, url }` (URL firmada y temporal).
 2. Los cuerpos de arriba envían el `id` del archivo en el mismo campo donde hoy va el `data:` (`foto`, `comprobante`, `cedulaFoto`…).
 
-Los documentos de identidad y las fotos de niños (CU-34) se guardan cifrados y con acceso solo del administrador y de las partes del servicio.
+El video y el audio ya viajan como `{ id, segundos }`: el archivo vive en IndexedDB (`platform/archivos.ts`) y solo hay que cambiar ese módulo por la subida. Límites: `CONFIG.referencia`.
+
+Los documentos de identidad y las fotos, videos y audios de niños (CU-33, CU-34) se guardan cifrados y con acceso solo del administrador y de las partes del servicio.
 
 ## Fuera de la app (administrador y negocio)
 

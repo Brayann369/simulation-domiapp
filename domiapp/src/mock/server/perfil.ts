@@ -49,7 +49,10 @@ export const perfilMock: PerfilApi = {
       if (dir.id) {
         const i = c.direcciones.findIndex((d) => d.id === dir.id)
         if (i < 0) throw new ApiError('no_encontrado', 'No encontramos esa dirección')
-        c.direcciones[i] = { ...dir, id: dir.id }
+        // Quien edita sin conocer los adjuntos (formulario del perfil) no los borra; al mover el punto deja de ser aproximado.
+        const antes = c.direcciones[i]!
+        const movida = antes.punto.lat !== dir.punto.lat || antes.punto.lng !== dir.punto.lng
+        c.direcciones[i] = { ...dir, id: dir.id, adjuntos: dir.adjuntos ?? antes.adjuntos, sinPunto: dir.sinPunto ?? (movida ? undefined : antes.sinPunto) }
       } else {
         c.direcciones.push({ ...dir, id: nuevoId('dg') })
       }
@@ -101,7 +104,11 @@ export const perfilMock: PerfilApi = {
     return cambiar((u, db) => {
       const p = comoPrestador(u)
       if (cedula !== undefined) p.cedula = cedula.replace(/\D/g, '')
-      if (vehiculo) p.vehiculo = { ...vehiculo, placa: normalizarPlaca(vehiculo.placa) }
+      // El formulario aún no pide el tipo de moto: se conserva solo si es la misma.
+      if (vehiculo) {
+        const misma = vehiculo.tipo === p.vehiculo.tipo && vehiculo.marca === p.vehiculo.marca
+        p.vehiculo = { ...vehiculo, placa: normalizarPlaca(vehiculo.placa), porte: misma ? p.vehiculo.porte : undefined }
+      }
       for (const d of documentos) {
         const i = p.documentos.findIndex((x) => x.tipo === d.tipo)
         const nuevo = { tipo: d.tipo, foto: d.foto, estado: 'pendiente' as const }

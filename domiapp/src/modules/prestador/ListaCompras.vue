@@ -4,14 +4,18 @@
 // actualizarCompras. Arriba va el contador del adelanto con tope de $100.000; si lo pasa, hay que
 // acordar una transferencia por el chat antes de subir la factura.
 import { computed, ref } from 'vue'
-import { Check, LoaderCircle, MessageCircle, TriangleAlert } from 'lucide-vue-next'
+import { Check, LoaderCircle, MessageCircle, PackageX, TriangleAlert } from 'lucide-vue-next'
 import { api, mensajeDe, type VistaServicio } from '@/api'
 import UiBadge from '@/design/UiBadge.vue'
+import UiBottomSheet from '@/design/UiBottomSheet.vue'
 import UiButton from '@/design/UiButton.vue'
 import UiProgreso from '@/design/UiProgreso.vue'
 import { CONFIG } from '@/domain/config'
 import { dinero } from '@/domain/formato'
+import { SI_NO_HAY } from '@/domain/rules/compras'
 import type { ItemCompra } from '@/domain/types'
+import DetalleProducto from '@/modules/compartido/DetalleProducto.vue'
+import Reproductor from '@/modules/compartido/Reproductor.vue'
 import { useToasts } from '@/stores/toasts'
 
 const props = defineProps<{ vista: VistaServicio }>()
@@ -27,6 +31,23 @@ const total = computed(
 )
 const tope = computed(() => props.vista.compras?.tope ?? CONFIG.adelantoMaximo)
 const pasaTope = computed(() => props.vista.compras?.pasaTope ?? total.value > tope.value)
+// ---------- Diseños 2 y 3: lo que pidió el cliente ----------
+const pref = computed(() => s.value.preferenciasCompra)
+/** El cliente avisó que la compra pasa del tope: conviene acordarlo antes de empezar. */
+const avisoTope = computed(() => !!pref.value?.pasaTope && !s.value.transferenciaAcordada && !pasaTope.value && s.value.estado === 'en_camino_recoger')
+const AL_NO_HABER = {
+  preguntar: 'Pregúntale al cliente por el chat antes de seguir.',
+  parecido: 'El cliente acepta algo parecido. Si lo consigues, quita "No había" y pon su precio.',
+  no_llevar: 'El cliente pidió no reemplazarlo.',
+}
+const fotoAbierta = ref<{ src: string; titulo: string } | null>(null)
+const hojaFoto = computed({
+  get: () => fotoAbierta.value !== null,
+  set: (v) => {
+    if (!v) fotoAbierta.value = null
+  },
+})
+
 const listos = computed(() => items.value.filter((i) => i.comprado || i.noHabia).length)
 
 // ---------- guardado por renglón ----------
@@ -132,6 +153,24 @@ async function acordarTransferencia() {
       </UiButton>
     </div>
 
+    <!-- Diseños 2 y 3 -->
+    <div v-if="avisoTope" class="flex flex-col gap-2 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200" role="status">
+      <p class="flex items-start gap-2 text-sm text-amber-900">
+        <TriangleAlert class="size-5 shrink-0" aria-hidden="true" />
+        <span><b>El cliente cree que pasa de {{ dinero(tope) }}.</b> Acuerden una transferencia por el chat antes de comprar.</span>
+      </p>
+      <UiButton bloque tamano="md" variante="secundario" @click="emit('chat')"><MessageCircle class="size-5" aria-hidden="true" />Ir al chat</UiButton>
+      <UiButton v-if="vista.puedeV6.acordarTransferencia" bloque tamano="md" :cargando="acordando" @click="acordarTransferencia">Ya acordamos la transferencia</UiButton>
+    </div>
+    <p v-if="pref" class="flex items-start gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900">
+      <PackageX class="size-5 shrink-0" aria-hidden="true" />
+      <span><b>Si no hay algo:</b> {{ SI_NO_HAY[pref.siNoHay].domiciliario.toLowerCase() }}</span>
+    </p>
+    <div v-if="pref?.audioNotas" class="flex flex-col gap-1">
+      <p class="text-sm font-semibold">Notas del cliente</p>
+      <Reproductor tipo="audio" :archivo="pref.audioNotas" etiqueta="Audio: notas del cliente" />
+    </div>
+
     <p v-if="s.lugares?.length" class="text-sm text-stone-600"><span class="text-stone-500">Dónde comprar: </span>{{ s.lugares.join(' · ') }}</p>
 
     <ul class="flex flex-col divide-y divide-stone-100">
@@ -154,6 +193,7 @@ async function acordarTransferencia() {
             <p v-if="i.cantidad" class="text-sm text-stone-500">{{ i.cantidad }}</p>
           </div>
         </div>
+        <DetalleProducto :producto="i" class="pl-15" @foto="fotoAbierta = { src: $event, titulo: i.texto }" />
         <div v-if="editable" class="flex items-center gap-2 pl-15">
           <label
             class="flex min-w-0 flex-1 items-center gap-1 rounded-xl bg-stone-50 px-3 ring-1 ring-stone-200 focus-within:ring-2 focus-within:ring-marca-500"
@@ -185,7 +225,11 @@ async function acordarTransferencia() {
             No había
           </button>
         </div>
-        <p v-else class="pl-15 text-sm">
+        <p v-if="editable && pref && i.noHabia" class="ml-15 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900" role="status">
+          {{ AL_NO_HABER[pref.siNoHay] }}
+          <button v-if="pref.siNoHay === 'preguntar'" type="button" class="block min-h-11 font-bold underline" @click="emit('chat')">Ir al chat</button>
+        </p>
+        <p v-if="!editable" class="pl-15 text-sm">
           <span v-if="i.noHabia" class="text-peligro">No había</span>
           <b v-else-if="i.precio" class="tabular-nums">{{ dinero(i.precio) }}</b>
           <span v-else class="text-stone-400">Sin precio</span>
@@ -197,5 +241,9 @@ async function acordarTransferencia() {
       Guardar
     </UiButton>
     <p v-if="editable" class="text-xs text-stone-500">Si algo no está o cuesta distinto, pregúntale al cliente por el chat.</p>
+
+    <UiBottomSheet v-model="hojaFoto" :titulo="fotoAbierta?.titulo">
+      <img v-if="fotoAbierta" :src="fotoAbierta.src" :alt="`Foto: ${fotoAbierta.titulo}`" class="max-h-[70dvh] w-full rounded-2xl object-contain" />
+    </UiBottomSheet>
   </section>
 </template>

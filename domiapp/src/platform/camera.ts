@@ -56,3 +56,88 @@ export function fotoDeEjemplo(texto: string, color = '#f26b1d'): string {
   g.fillText('Foto simulada · DomiApp', 32, 90)
   return c.toDataURL('image/jpeg', 0.6)
 }
+
+// ---------- Video ----------
+
+/** Error con un mensaje para mostrarle a la persona. */
+export class ErrorMedio extends Error {}
+
+/** Abre la cámara o la galería para un video corto. Devuelve null si la persona cancela. */
+export function elegirVideo(maximoSeg: number, maximoBytes: number): Promise<{ archivo: Blob; segundos: number } | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'video/*'
+    input.onchange = async () => {
+      const archivo = input.files?.[0]
+      if (!archivo) return resolve(null)
+      try {
+        if (archivo.size > maximoBytes) throw new ErrorMedio('Ese video pesa mucho. Graba uno más corto')
+        const segundos = await duracionDe(archivo)
+        // Medio segundo de tolerancia: las cámaras casi nunca cortan exacto.
+        if (segundos > maximoSeg + 0.5) throw new ErrorMedio(`El video puede durar hasta ${maximoSeg} segundos`)
+        resolve({ archivo, segundos: Math.max(1, Math.round(segundos)) })
+      } catch (e) {
+        reject(e)
+      }
+    }
+    input.oncancel = () => resolve(null)
+    input.click()
+  })
+}
+
+/** Duración en segundos. Los webm grabados en el navegador la traen infinita hasta que se buscan al final. */
+function duracionDe(archivo: Blob): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(archivo)
+    const v = document.createElement('video')
+    const fin = (fn: () => void) => {
+      URL.revokeObjectURL(url)
+      fn()
+    }
+    v.preload = 'metadata'
+    v.onloadedmetadata = () => {
+      if (Number.isFinite(v.duration)) return fin(() => resolve(v.duration))
+      v.ondurationchange = () => Number.isFinite(v.duration) && fin(() => resolve(v.duration))
+      v.currentTime = 1e9
+    }
+    v.onerror = () => fin(() => reject(new ErrorMedio('No pudimos abrir ese video. Prueba con otro')))
+    v.src = url
+  })
+}
+
+/** Video de ejemplo para probar sin cámara: 3 segundos dibujados en un canvas. */
+export async function videoDeEjemplo(texto: string): Promise<{ archivo: Blob; segundos: number }> {
+  const c = document.createElement('canvas')
+  c.width = 320
+  c.height = 240
+  const g = c.getContext('2d')
+  if (!g || typeof MediaRecorder === 'undefined' || !c.captureStream) throw new ErrorMedio('Este navegador no puede simular el video')
+  const grabadora = new MediaRecorder(c.captureStream(15))
+  const partes: Blob[] = []
+  grabadora.ondataavailable = (e) => e.data.size && partes.push(e.data)
+  const listo = new Promise<void>((ok) => (grabadora.onstop = () => ok()))
+  let n = 0
+  const pintar = () => {
+    g.fillStyle = '#1d2230'
+    g.fillRect(0, 0, 320, 240)
+    g.fillStyle = '#f26b1d'
+    g.beginPath()
+    g.arc(30 + ((n * 8) % 260), 170, 18, 0, Math.PI * 2)
+    g.fill()
+    g.fillStyle = 'white'
+    g.font = 'bold 18px system-ui'
+    g.fillText(texto, 20, 60)
+    g.font = '13px system-ui'
+    g.fillText('Video simulado · DomiApp', 20, 86)
+    n++
+  }
+  pintar()
+  grabadora.start()
+  const reloj = setInterval(pintar, 66)
+  await new Promise((r) => setTimeout(r, 3000))
+  clearInterval(reloj)
+  grabadora.stop()
+  await listo
+  return { archivo: new Blob(partes, { type: grabadora.mimeType || 'video/webm' }), segundos: 3 }
+}

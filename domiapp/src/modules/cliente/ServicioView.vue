@@ -38,7 +38,9 @@ import type { Punto } from '@/domain/types'
 import { dinero, hora } from '@/domain/formato'
 import { CONFIG } from '@/domain/config'
 import { NOMBRE_FORMA_PAGO_PEDIDO } from '@/domain/rules/pedidos'
+import { avisoOtraMoto, lugarIncierto, NOMBRE_MOTO, tarifaBaseDelServicio, textoViajero } from '@/domain/rules/llevarme'
 import CalificarSheet from '@/modules/compartido/CalificarSheet.vue'
+import VerReferencia from '@/modules/compartido/VerReferencia.vue'
 import BotonEmergencia from '@/modules/compartido/BotonEmergencia.vue'
 import TarjetaPrestador from './TarjetaPrestador.vue'
 import CodigosServicio from './CodigosServicio.vue'
@@ -144,10 +146,10 @@ watch(
 const posPrestador = computed(() => (v.value && conPrestador.value ? posicionPrestador(v.value, ahora.value) : undefined))
 const marcadores = computed<Marcador[]>(() => {
   if (!s.value) return []
-  const m: Marcador[] = [
-    { id: 'a', punto: s.value.origen.punto, tipo: 'origen', titulo: puntos.value.a },
-    { id: 'b', punto: (miDestino.value ?? s.value.destino).punto, tipo: 'destino', titulo: puntos.value.b },
-  ]
+  // "Llevarme": no se marca un punto aproximado ni un destino que aún no se sabe.
+  const m: Marcador[] = []
+  if (!lugarIncierto(s.value, true)) m.push({ id: 'a', punto: s.value.origen.punto, tipo: 'origen', titulo: puntos.value.a })
+  if (!lugarIncierto(s.value, false)) m.push({ id: 'b', punto: (miDestino.value ?? s.value.destino).punto, tipo: 'destino', titulo: puntos.value.b })
   if (posPrestador.value)
     m.push({ id: 'p', punto: posPrestador.value, tipo: v.value?.prestador?.rol === 'conductor_carga' ? 'carga' : 'prestador', titulo: `Tu ${quien.value}` })
   return m
@@ -156,6 +158,8 @@ const ruta = computed<Punto[]>(() => {
   if (!s.value) return []
   const p = posPrestador.value
   const destino = (miDestino.value ?? s.value.destino).punto
+  if (lugarIncierto(s.value, true) || lugarIncierto(s.value, false))
+    return p && estado.value === 'en_camino_recoger' && !lugarIncierto(s.value, true) ? [p, s.value.origen.punto] : []
   // Ruta compartida: el domiciliario puede ir primero a otras paradas; solo se marca el recorrido hacia la del cliente.
   if (esRuta.value && miEntregada.value) return []
   if (p && estado.value === 'en_camino_recoger') return [p, s.value.origen.punto, destino]
@@ -212,7 +216,9 @@ watch(
   { immediate: true },
 )
 
-const minutos = computed(() => (v.value ? minutosParaLlegar(v.value, ahora.value) : null))
+/** Sin un punto exacto no hay minutos que mostrar. */
+const incierto = computed(() => !!s.value && lugarIncierto(s.value, s.value.estado !== 'en_camino_entregar' || !!s.value.devolucion))
+const minutos = computed(() => (v.value && !incierto.value ? minutosParaLlegar(v.value, ahora.value) : null))
 /** Textos del banner por tipo: [yendo al origen, en el origen, yendo al destino, en el destino]. */
 const TEXTOS_BANNER = computed<[string, string, string, string]>(() => {
   const x = s.value
@@ -341,7 +347,7 @@ async function responderPrecio(acepta: boolean) {
   respondiendoPrecio.value = acepta ? 'si' : 'no'
   try {
     aplicar(await api.servicios.responderPrecio(id, acepta))
-    toasts.mostrar(acepta ? 'Aceptaste el precio' : `Buscamos otro ${quien.value}`)
+    toasts.mostrar(acepta ? 'Aceptaste el precio' : estado.value === 'buscando' ? `Buscamos otro ${quien.value}` : 'Sigue la tarifa base')
   } catch (e) {
     toasts.error(mensajeDe(e))
   } finally {
@@ -417,7 +423,9 @@ const motivoCancelado = computed(() => {
     return `No encontramos ${quien.value} disponible a tiempo.`
   return 'El servicio no se completó.'
 })
-const FORMA_PAGO = computed(() => ({ efectivo: 'Efectivo', transferencia: `Transferencia al ${quien.value}` }))
+const FORMA_PAGO = computed(() => ({ efectivo: 'Efectivo', transferencia: `Transferencia al ${quien.value}`, directo: 'Efectivo o transferencia' }))
+/** "Llevarme": le tocó una moto distinta de la que prefería. */
+const avisoMoto = computed(() => (s.value?.moto && v.value?.prestador ? avisoOtraMoto(s.value.moto, v.value.prestador.vehiculo) : null))
 const formaPagoTexto = computed(() => {
   const f = pedido.value?.formaPago
   if (f) return NOMBRE_FORMA_PAGO_PEDIDO[f].titulo
@@ -564,7 +572,7 @@ function volver() {
   <template v-else>
     <div class="relative h-[38dvh]">
       <UiMap v-if="centroMapa" :centro="centroMapa" :marcadores="marcadores" :ruta="ruta" encuadrar />
-      <div class="pt-seguro pointer-events-none absolute inset-x-0 top-0 z-[500] p-3">
+      <div class="pt-seguro pointer-events-none absolute inset-x-0 top-0 z-10 p-3">
         <button
           class="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-white shadow"
           aria-label="Volver al inicio"
@@ -648,10 +656,11 @@ function volver() {
         <BotonEmergencia v-if="v.puedeV6?.emergencia && !esPedido" :servicio-id="id" />
 
         <!-- Acordar precio (CU-19) -->
-        <section v-if="estado === 'acordando_precio'" class="tarjeta p-4">
+        <section v-if="estado === 'acordando_precio' || v.puede.responderPrecio" class="tarjeta p-4">
           <template v-if="s.precioPropuesto && v.puede.responderPrecio">
             <p class="text-sm text-stone-500">Precio propuesto</p>
             <p class="text-3xl font-extrabold">{{ dinero(s.precioPropuesto) }}</p>
+            <p v-if="s.tarifaBase" class="text-sm text-stone-600">Tu {{ quien }} propone cambiar la tarifa base de {{ dinero(s.tarifa ?? 0) }}. Si no aceptas, sigue la base.</p>
             <div class="mt-3 grid grid-cols-2 gap-2">
               <UiButton tamano="md" :cargando="respondiendoPrecio === 'si'" :deshabilitado="!!respondiendoPrecio" @click="responderPrecio(true)">Aceptar</UiButton>
               <UiButton tamano="md" variante="secundario" :cargando="respondiendoPrecio === 'no'" :deshabilitado="!!respondiendoPrecio" @click="responderPrecio(false)">
@@ -663,6 +672,7 @@ function volver() {
         </section>
 
         <TarjetaPrestador v-if="v.prestador" :prestador="v.prestador" :ahora="ahora" />
+        <p v-if="avisoMoto" class="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">{{ avisoMoto }}</p>
 
         <div class="grid grid-cols-2 gap-2">
           <UiButton variante="secundario" tamano="md" :deshabilitado="!v.puede.chatear && !v.chatVisible" @click="router.push(`/servicio/${id}/chat`)">
@@ -726,19 +736,32 @@ function volver() {
         :codigo-entrega="esRuta ? miEntrega?.codigo : undefined"
       />
 
+      <p v-if="s.tarifaBase && !s.precioAcordado && s.estado !== 'en_camino_entregar'" class="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900">
+        La tarifa base es de {{ dinero(tarifaBaseDelServicio(s)) }} dentro del pueblo. Si {{ s.paquete || s.preferenciasCompra ? 'el recorrido es más largo' : 'sales del pueblo' }}, el precio lo acuerdas con tu domiciliario.
+      </p>
+
       <!-- Detalle -->
       <dl class="tarjeta flex flex-col gap-2 p-4 text-sm">
         <div class="flex gap-2">
           <dt class="font-bold text-green-700">A</dt>
           <dd class="min-w-0 flex-1 break-words">
             <template v-if="pedido"><span aria-hidden="true">{{ pedido.negocio.emoji }}</span> <template v-if="!s.origen.texto.startsWith(pedido.negocio.nombre)"><b>{{ pedido.negocio.nombre }}</b> · </template></template>{{ s.origen.texto }}
+            <VerReferencia :referencia="s.origen.referencia" titulo="Punto de recogida" class="mt-2" />
           </dd>
         </div>
-        <div class="flex gap-2"><dt class="font-bold text-red-700">B</dt><dd class="min-w-0 flex-1 break-words">{{ (miDestino ?? s.destino).texto }}</dd></div>
+        <div class="flex gap-2"><dt class="font-bold text-red-700">B</dt><dd class="min-w-0 flex-1 break-words">{{ (miDestino ?? s.destino).texto }}<VerReferencia :referencia="s.destino.referencia" titulo="Destino" class="mt-2" /></dd></div>
+        <div v-if="s.viajero && s.viajero.quien !== 'yo'" class="flex gap-2">
+          <dt aria-hidden="true">{{ s.viajero.quien === 'nino' ? '🧒' : '🧍' }}</dt>
+          <dd class="min-w-0 flex-1 break-words">Viaja: {{ textoViajero(s.viajero) }}<VerReferencia :referencia="s.viajero.referencia" titulo="Sobre quien viaja" class="mt-2" /></dd>
+        </div>
+        <div v-if="s.moto" class="flex gap-2"><dt aria-hidden="true">🏍️</dt><dd class="min-w-0 flex-1">Prefieres {{ NOMBRE_MOTO[s.moto].toLowerCase() }}</dd></div>
         <div v-if="s.descripcion && (tp === 'paquete' || tp === 'compras')" class="flex gap-2">
           <dt aria-hidden="true">{{ detalle.emoji }}</dt><dd class="min-w-0 flex-1 break-words">{{ s.descripcion }}</dd>
         </div>
         <div v-if="tp === 'paquete' && s.recibe" class="flex gap-2"><dt>🙋</dt><dd class="min-w-0 flex-1 break-words">Recibe {{ s.recibe.nombre }}</dd></div>
+        <div v-if="s.paquete?.referencia" class="flex gap-2"><dt class="sr-only">El paquete</dt><dd class="min-w-0 flex-1"><VerReferencia :referencia="s.paquete.referencia" titulo="El paquete" /></dd></div>
+        <div v-if="s.paquete" class="flex gap-2"><dt aria-hidden="true">💵</dt><dd class="min-w-0 flex-1">{{ s.paquete.paga === 'recibe' ? 'Paga quien recibe' : 'Pagas tú' }}</dd></div>
+        <div v-if="s.preferenciasCompra && s.notas" class="flex gap-2"><dt class="shrink-0 text-stone-500">Notas</dt><dd class="min-w-0 flex-1 break-words whitespace-pre-line">{{ s.notas }}</dd></div>
         <div v-if="!esPedido" class="mt-1 flex justify-between gap-3 border-t border-stone-100 pt-2">
           <dt class="text-stone-500">{{ FORMA_PAGO[s.formaPago] }}</dt>
           <dd class="font-bold">{{ valorFinal }}</dd>

@@ -1,0 +1,36 @@
+/* Paleta de los Diseños 3: cambia los tokens de marca solo dentro de .tema-noche. */
+.tema-noche {
+  color: #0b1739;
+  --color-marca-50: #effcfa;
+  --color-marca-100: #d3f6f1;
+  --color-marca-200: #a3e8e0;
+  --color-marca-300: #5fd3c8;
+  --color-marca-400: #14a89c;
+  --color-marca-500: #0f766e;
+  --color-marca-600: #0c5f59;
+  --color-marca-700: #0b4f4a;
+  --color-marca-800: #0a3f3c;
+  --color-marca-900: #08302e;
+  --color-tinta: #0b1739;
+}
+.tema-noche .bg-noche { background-color: #0b1739; }
+.tema-noche .text-noche { color: #0b1739; }
+.tema-noche .bg-turquesa { background-color: #2dd4bf; }
+.tema-noche .text-turquesa { color: #2dd4bf; }
+.tema-noche .border-turquesa { border-color: #14a89c; }
+.tema-noche .bg-fondo { background-color: #eff4fb; }
+.tema-noche .ui-mapa path { stroke: #0f766e; }
+/* El panel tapa el borde del mapa: sube los créditos para que se lean. */
+.tema-noche .sticky .leaflet-bottom { bottom: 1.5rem; }
+.tema-noche .boton-turquesa {
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background: #2dd4bf;
+  font-weight: 800;
+  color: #0b1739;
+}
+.tema-noche .boton-turquesa:disabled { opacity: 0.5; }
