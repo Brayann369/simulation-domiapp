@@ -10,6 +10,8 @@ declare module 'vue-router' {
     soloSinSesion?: boolean
     rol?: 'cliente' | 'prestador'
     dev?: boolean
+    /** V9: un prestador en revisión también puede abrirla (registrar oficios al crear la cuenta). */
+    permitePendiente?: boolean
   }
 }
 
@@ -28,7 +30,7 @@ export function resolverAcceso(to: RouteLocationNormalized, u: Usuario | null): 
   if (to.name === 'suspendida') return inicioDe(u)
 
   if (esPrestador(u) && u.estadoCuenta !== 'activa')
-    return to.name === 'p-pendiente' ? true : { name: 'p-pendiente' }
+    return to.name === 'p-pendiente' || to.meta.permitePendiente ? true : { name: 'p-pendiente' }
   if (to.name === 'p-pendiente') return inicioDe(u)
 
   if (to.meta.rol === 'cliente' && !esCliente(u)) return inicioDe(u)

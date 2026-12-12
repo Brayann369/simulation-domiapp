@@ -20,6 +20,7 @@ export type CodigoError =
   | 'fuera_de_turno'
   | 'nada_que_pagar'
   | 'sin_verificar'
+  | 'texto_no_permitido'
 
 /** Error que devuelve la API (simulada o real) con un mensaje listo para mostrar. */
 export class ApiError extends Error {

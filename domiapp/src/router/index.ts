@@ -28,6 +28,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'inicio', name: 'c-inicio', component: () => import('@/modules/cliente/InicioView.vue') },
       { path: 'actividad', name: 'c-actividad', component: () => import('@/modules/cliente/ActividadView.vue') },
       { path: 'negocios', name: 'c-negocios', component: () => import('@/modules/cliente/NegociosView.vue') },
+      // V9 (RN-65): pestaña Trabajos con "Buscar trabajador" y "Ofertas" (?seccion=)
+      { path: 'trabajos', name: 'c-trabajos', component: () => import('@/modules/trabajos/TrabajosView.vue') },
       { path: 'perfil', name: 'c-perfil', component: () => import('@/modules/cliente/PerfilView.vue') },
     ],
   },
@@ -53,6 +55,19 @@ const routes: RouteRecordRaw[] = [
   { path: '/casos', name: 'casos', component: () => import('@/modules/compartido/CasosView.vue') },
   { path: '/c/bloqueados', name: 'c-bloqueados', component: () => import('@/modules/cliente/BloqueadosView.vue'), meta: { rol: 'cliente' } },
 
+  // V9: Trabajos (P12). Sin rol: las usan clientes, domiciliarios y conductores de carga.
+  { path: '/trabajos/oficios', name: 'trabajos-oficios', component: () => import('@/modules/trabajos/RegistrarOficiosView.vue'), meta: { permitePendiente: true } },
+  { path: '/trabajos/perfil', name: 'trabajos-mi-perfil', component: () => import('@/modules/trabajos/MiPerfilTrabajadorView.vue') },
+  { path: '/trabajos/perfil/editar', name: 'trabajos-editar', component: () => import('@/modules/trabajos/EditarPerfilTrabajadorView.vue') },
+  { path: '/trabajos/asistido', name: 'trabajos-asistido', component: () => import('@/modules/trabajos/RegistroAsistidoView.vue') },
+  { path: '/c/trabajos/trabajador/:id', name: 'c-trabajador', component: () => import('@/modules/trabajos/PerfilTrabajadorView.vue'), meta: { rol: 'cliente' } },
+  { path: '/trabajos/chats', name: 'trabajos-chats', component: () => import('@/modules/trabajos/ChatsTrabajosView.vue') },
+  { path: '/trabajos/chat/:id', name: 'trabajos-chat', component: () => import('@/modules/trabajos/ChatTrabajoView.vue') },
+  // V9, entrega 4 (CU-78 a CU-83)
+  { path: '/c/trabajos/publicar', name: 'c-publicar', component: () => import('@/modules/trabajos/PublicarView.vue'), meta: { rol: 'cliente' } },
+  { path: '/c/trabajos/mis-publicaciones', name: 'c-mis-publicaciones', component: () => import('@/modules/trabajos/MisPublicacionesView.vue'), meta: { rol: 'cliente' } },
+  { path: '/trabajos/publicacion/:id', name: 'trabajos-publicacion', component: () => import('@/modules/trabajos/PublicacionView.vue') },
+
   {
     path: '/p',
     component: () => import('@/layouts/PrestadorLayout.vue'),
@@ -62,6 +77,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'inicio', name: 'p-inicio', component: () => import('@/modules/prestador/InicioView.vue') },
       { path: 'servicios', name: 'p-servicios', component: () => import('@/modules/prestador/ServiciosView.vue') },
       { path: 'ganancias', name: 'p-ganancias', component: () => import('@/modules/prestador/GananciasView.vue') },
+      // V9 (RN-65): solo se muestra en la barra si tiene perfil de trabajador.
+      { path: 'trabajos', name: 'p-trabajos', component: () => import('@/modules/trabajos/OfertasParaMiView.vue') },
       { path: 'perfil', name: 'p-perfil', component: () => import('@/modules/prestador/PerfilView.vue') },
     ],
   },

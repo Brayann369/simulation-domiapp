@@ -28,6 +28,7 @@ Cuerpo de error único, que el cliente convierte en `ApiError(codigo, mensaje)` 
 | `codigo` (`CodigoError`) | HTTP |
 | --- | --- |
 | `datos_invalidos`, `celular_invalido`, `politica_no_aceptada` | 400 |
+| `texto_no_permitido` (V9, CU-78 5a: el mensaje dice por qué) | 422 |
 | `sin_sesion` | 401 |
 | `no_permitido`, `sin_verificar`, `celular_no_verificado` | 403 |
 | `no_encontrado`, `no_registrado` | 404 |
@@ -268,6 +269,61 @@ La tarifa siempre es por acordar (sin tarifa base). `cotizar` devuelve `vehiculo
 | `preferencias` | `GET /yo/preferencias-notificacion` | — | `PreferenciasNotificacion` | — |
 | `guardarPreferencias` | `PUT /yo/preferencias-notificacion` | `PreferenciasNotificacion` | `204` | `datos_invalidos` |
 | *(nuevo)* registrar push | `PUT /yo/dispositivos/{deviceId}` | `{ plataforma: 'android' \| 'ios', tokenPush }` | `204` | — |
+
+## `trabajos` · `TrabajosApi` (V9: P12, CU-72..CU-88)
+
+Directorio de oficios y bolsa de empleo. No confundir con `trabajo` (turnos del prestador, V3). Trabajos no usa el núcleo del servicio: no hay asignación, códigos, rodamiento ni comisión (RN-62). Las reglas están en `domain/rules/oficios.ts`, `trabajadores.ts`, `publicaciones.ts`, `acuerdos.ts` y `reportes.ts`; los valores, en `CONFIG.trabajos`.
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `oficios` | `GET /trabajos/oficios` | — | `CategoriaOficios[]` (oficios activos con sus sinónimos, RN-49) | — |
+| `miPerfil` | `GET /trabajos/perfil` | — | `MiPerfilTrabajador \| null` (estado de cada oficio, verificación, si aparece y por qué no, "así te ven") | — |
+| `registrarOficios` | `POST /trabajos/perfil` | `DatosRegistroOficios` | `MiPerfilTrabajador` | `datos_invalidos` (sin la casilla de mayor de 18, más de 3 oficios, municipio inválido), `no_permitido` (ya tiene perfil) |
+| `actualizarPerfil` | `PATCH /trabajos/perfil` | `CambiosPerfilTrabajador` | `MiPerfilTrabajador` | `datos_invalidos` (descripción de más de 500, más de 6 fotos…) |
+| `disponibleHoy` | `PUT /trabajos/perfil/disponible-hoy` | `{ activo }` | `MiPerfilTrabajador` (vence a la medianoche, RN-54) | `no_permitido` (perfil sin activar) |
+| `enviarSelfieTrabajos` | `POST /trabajos/perfil/selfie` | `{ selfie }` (id de archivo) | `MiPerfilTrabajador` | `no_permitido` (solo prestadores; el cliente usa CU-02) |
+| `registrarAsistido` | `POST /trabajos/asistido` | `DatosRegistroAsistido` | `{ celular }`; el servidor envía el SMS con el código (RN-64) | `datos_invalidos` (celular propio…), `no_permitido` (ya tiene perfil, cuenta en revisión o suspendida) |
+| `asistidoPendiente` | `GET /trabajos/asistido` | — | `AsistidoPendiente \| null` | — |
+| `confirmarAsistido` | `POST /trabajos/asistido/confirmar` | `{ codigo, aceptaPolitica }` | `MiPerfilTrabajador` | `codigo_invalido`, `politica_no_aceptada` |
+| `rechazarAsistido` | `DELETE /trabajos/asistido` | — | — (borra el perfil pendiente) | — |
+
+Las selfies (aprobar o rechazar con motivo) y el registro asistido hecho por el administrador van en el panel de administración. El perfil público nunca trae el celular (RN-51).
+
+Entrega 3, buscar y contactar:
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `buscar` | `GET /trabajos/trabajadores?texto=&oficio=&cercanos=&hoy=&verificados=&ampliado=` | — | `ResultadoBusquedaTrabajadores`: oficio reconocido, parecidos (CU-75 2a), `esNegocio` (RN-66), `propios` y `cercanos` ya ordenados (RN-53 a RN-55), `ocultosPorFiltros`, `enVecinos` (2b) y la alerta activa | — |
+| `perfilTrabajador` | `GET /trabajos/trabajadores/:id` | — | `PerfilTrabajadorVista` (sin celular, RN-51; `chatId` si ya hay un chat abierto) | `no_encontrado` |
+| `abrirChat` | `POST /trabajos/chats` | `{ trabajadorId }` | `{ chatId }` (reutiliza el chat de perfil abierto) | `no_permitido` (a sí mismo, desde la app de prestadores, suspendido), `no_encontrado` |
+| `chats` | `GET /trabajos/chats` | — | `ResumenChatTrabajo[]` (abiertos primero) | — |
+| `chat` | `GET /trabajos/chats/:id` | — | `VistaChatTrabajo`; marca los mensajes como leídos | `no_encontrado`, `no_permitido` |
+| `enviar` | `POST /trabajos/chats/:id/mensajes` | `NuevoMensajeTrabajo` (texto hasta 1000, foto o nota de voz hasta 60 s) | `MensajeTrabajo` | `no_permitido` (chat cerrado, RN-52), `datos_invalidos` |
+| `compartirNumero` | `POST /trabajos/chats/:id/numero` | — | `MensajeTrabajo` de tipo `numero` | `no_permitido` |
+| `crearAlerta` | `POST /trabajos/alertas` | `{ oficioId }` (municipio de la cuenta) | `AlertaTrabajoVista` (si ya existe, la misma) | `no_permitido` (ya hay trabajadores), `no_encontrado` |
+| `alertas` | `GET /trabajos/alertas` | — | `AlertaTrabajoVista[]` activas | — |
+| `cancelarAlerta` | `DELETE /trabajos/alertas/:id` | — | — | `no_encontrado` |
+
+El servidor revisa las alertas cada vez que un trabajador queda visible (se registra, agrega el municipio, lo verifican o aprueba su registro asistido) y avisa con una notificación `trabajos` que lleva al perfil. Un mensaje nuevo notifica al otro solo si tenía todo leído. Las notas de voz viajan como `{ id, segundos }`, como en `referencia`.
+
+Entrega 4, publicar y postularse:
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `publicar` | `POST /trabajos/publicaciones` | `DatosPublicacion` (tipo, oficio, descripción de 10 a 500, sector, cuándo, hasta 3 fotos, presupuesto o empleo con cupos, horario y pago); el municipio es el de la cuenta | `{ id, notificados, sinTrabajadores }` | `texto_no_permitido` (cobro al trabajador o trabajo ilegal), `datos_invalidos` (fecha a más de 7 días…), `no_permitido` (desde la app de prestadores, decisión 5; suspendido) |
+| `ofertas` | `GET /trabajos/publicaciones?paraMi=` | — | `ResumenPublicacion[]` activas del municipio del usuario y las que son para él (RN-65); `paraMi=1` solo las de sus oficios y municipios (decisión 12). Nunca las propias ni las ocultas | — |
+| `publicacion` | `GET /trabajos/publicaciones/:id` | — | `VistaPublicacion`: quien publicó recibe `listaInteresados`, `notificados`, `sinTrabajadores`, `puedeAmpliar` y `puedeRenovar`; el trabajador, `puedePostularse`, `noPuedePostularse` (el motivo) y `miChatId` | `no_encontrado` (no existe u oculta) |
+| `misPublicaciones` | `GET /trabajos/publicaciones/mias` | — | `ResumenPublicacion[]` (activas primero) | — |
+| `ofertasParaMi` | `GET /trabajos/ofertas-para-mi` | — | `OfertasParaMi` (`publicaciones`, `silenciado`, `recibidasHoy`, `maximoDia`) | `no_encontrado` (sin perfil) |
+| `meInteresa` | `POST /trabajos/publicaciones/:id/interesados` | `{ mensaje }` (1 a 200) | `{ chatId }` (chat nuevo ligado a la publicación, con el mensaje) | `no_permitido` (cerrada, cupos llenos, propia, ya postulado, sin el oficio visible; el mensaje dice cuál), `datos_invalidos` |
+| `cerrar` | `POST /trabajos/publicaciones/:id/cerrar` | — | — ("Ya conseguí": avisa a los interesados no contratados) | `no_permitido` (no es suya o ya cerrada) |
+| `renovar` | `POST /trabajos/publicaciones/:id/renovar` | — | — (activa: suma 7 días o 24 h al vencimiento; vencida: vuelve con una vigencia completa desde ahora) | `no_permitido` (antes del aviso de renovar, cerrada) |
+| `ampliarACercanos` | `POST /trabajos/publicaciones/:id/ampliar` | — | `{ notificados }` (CU-79 1a, una sola vez) | `no_permitido` |
+| `silenciarRecomendaciones` | `PUT /trabajos/perfil/silenciado` | `{ silenciar }` | — | `no_encontrado` (sin perfil) |
+
+Al publicar (y al ampliar), el servidor notifica a los trabajadores visibles del oficio que van al municipio (o a uno vecino si se amplió): primero los disponibles hoy, después los nuevos y después por puntaje, sin los que silenciaron ni los que ya recibieron 5 hoy, y máximo 15 por publicación (RN-57, decisión 11). Un proceso periódico vence las publicaciones (avisa a quien publicó y a los interesados) y pregunta si quieren renovar un día antes (2 h antes las de "para hoy"). `ResumenChatTrabajo.publicacion` dice de qué publicación es un chat. El negocio publica desde su panel (`/negocio/*`).
+
+Acuerdos y reportes llegan en las entregas 5 y 6 de la v9.
 
 ## `tiempoReal` y `reloj`
 

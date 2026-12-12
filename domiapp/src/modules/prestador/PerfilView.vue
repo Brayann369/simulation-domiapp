@@ -6,6 +6,7 @@ import UiAvatar from '@/design/UiAvatar.vue'
 import UiBadge from '@/design/UiBadge.vue'
 import UiRating from '@/design/UiRating.vue'
 import UiListItem from '@/design/UiListItem.vue'
+import EntradaTrabajos from '@/modules/trabajos/EntradaTrabajos.vue'
 import { useSesion } from '@/stores/sesion'
 import { useAhora } from '@/composables/useAhora'
 import { useDatos } from '@/composables/useDatos'
@@ -55,6 +56,8 @@ async function salir() {
       <UiListItem :icono="Car" titulo="Vehículo" :subtitulo="`${NOMBRE_VEHICULO[p.vehiculo.tipo]} · ${p.vehiculo.placa}`" to="/p/perfil/vehiculo" />
       <UiListItem :icono="FileText" titulo="Documentos" subtitulo="Cédula, licencia y papeles del vehículo" to="/p/perfil/documentos" />
     </div>
+    <!-- V9: Trabajos (CU-72, CU-73, RN-64; decisión 2: también conductores de carga) -->
+    <EntradaTrabajos />
     <!-- V8: historial, quejas y avisos -->
     <div class="tarjeta mx-4 mt-4 divide-y divide-stone-100 overflow-hidden">
       <UiListItem :icono="Bell" titulo="Notificaciones" subtitulo="Avisos, sonido y vibración" to="/notificaciones" />

@@ -21,12 +21,13 @@ import type {
 import { armarPedidoEnRuta, armarRuta, proximaSalida, type PlantillaRuta } from '@/domain/rules/rutas'
 import { subtotalPedido } from '@/domain/rules/pedidos'
 import { dinero } from '@/domain/formato'
-import { DOCUMENTOS_PRESTADOR, TIEMPO } from '@/domain/config'
+import { CONFIG, DOCUMENTOS_PRESTADOR, TIEMPO } from '@/domain/config'
 import { calcularRodamiento, claveDia, enPeriodoGratis, inicioDelDia } from '@/domain/rules/rodamiento'
 import { generarCodigos } from '@/domain/rules/codigos'
 import { distanciaRutaM } from '@/domain/rules/ruta'
 import { retrato } from './retratos'
 import type { ConfigBots, DB } from '../db'
+import { CLIENTE_CON_OFICIO, coleccionesTrabajosVacias, DOMICILIARIO_CON_OFICIO, sembrarTrabajos } from './trabajos'
 
 /** Comportamiento normal de los bots (el simulador lo cambia con los escenarios). */
 export const BOTS_NORMAL: ConfigBots = {
@@ -43,6 +44,8 @@ export const BOTS_NORMAL: ConfigBots = {
   pagoNoAparece: false,
   rutaSinMinimo: false,
   probProgramado: 0.4,
+  probPostularse: 0.6,
+  demoraPostularseSeg: [30, 240],
 }
 
 /** Generador pseudoaleatorio determinístico (mulberry32) para que el seed sea siempre igual. */
@@ -89,8 +92,9 @@ const LUGARES_BARBOSA = [
   'Estación de servicio de la entrada',
 ]
 
-const BARRIOS = ['El Centro', 'San Luis', 'La Esperanza', 'Los Alpes', 'El Prado', 'Villa del Río', 'La Pradera', 'Santa Ana']
-const VEREDAS = ['Vereda La Palma', 'Vereda El Cerro', 'Vereda San José', 'Vereda Buenavista', 'Vereda El Hatillo']
+// V9 (decisión 17): la misma lista es la de los sectores de las publicaciones de Trabajos.
+const BARRIOS = CONFIG.trabajos.sectores.barrios
+const VEREDAS = CONFIG.trabajos.sectores.veredas
 
 function desplazar(c: Punto, metrosNorte: number, metrosEste: number): Punto {
   return {
@@ -736,8 +740,10 @@ export function crearSeed(ahora: number): Omit<DB, 'version' | 'reloj'> {
     bloqueos: [],
     notificaciones: {},
     preferenciasNotif: {},
+    ...coleccionesTrabajosVacias(),
   }
   sembrarModeracion(base, ahora)
+  sembrarTrabajos(base, ahora)
   return base
 }
 
@@ -888,6 +894,9 @@ export const CUENTAS_DEMO: { usuarioId: string; etiqueta: string }[] = [
   { usuarioId: PRESTADOR_CON_DEUDA, etiqueta: 'Domiciliario con deuda de rodamiento' },
   { usuarioId: 'p-12', etiqueta: 'Domiciliario pendiente de aprobación' },
   { usuarioId: 'k-01', etiqueta: 'Conductor de carga' },
+  // V9: Trabajos
+  { usuarioId: CLIENTE_CON_OFICIO, etiqueta: 'Cliente con oficio (albañil)' },
+  { usuarioId: DOMICILIARIO_CON_OFICIO, etiqueta: 'Domiciliario con oficio (cargue y descargue)' },
 ]
 
 /** Cuentas sociales simuladas (Google / Apple). */

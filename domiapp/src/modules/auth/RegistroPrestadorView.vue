@@ -25,6 +25,7 @@ import {
 import { useSesion } from '@/stores/sesion'
 import PasoVerificarCelular from './PasoVerificarCelular.vue'
 import PoliticaDatos from './PoliticaDatos.vue'
+import CasillaOficio from '@/modules/trabajos/CasillaOficio.vue'
 
 const router = useRouter()
 const sesion = useSesion()
@@ -37,6 +38,8 @@ const foto = ref<string>()
 const documentos = reactive<Partial<Record<TipoDocumento, string>>>({})
 const vehiculo = reactive({ tipo: '' as TipoVehiculo | '', placa: '', marca: '', color: '' })
 const acepta = ref(false)
+/** V9 (CU-72, decisión 2): al terminar, sigue a registrar sus oficios mientras lo revisan. */
+const conOficio = ref(false)
 const errores = ref<Record<string, string | null>>({})
 const cargando = ref(false)
 const errorEnvio = ref<string | null>(null)
@@ -108,7 +111,8 @@ async function enviar() {
       documentos: DOCUMENTOS_PRESTADOR.map((t) => ({ tipo: t, foto: documentos[t]! })),
     })
     await sesion.refrescar()
-    await router.replace({ name: 'p-pendiente' })
+    if (conOficio.value) await router.replace({ name: 'trabajos-oficios', query: { siguiente: '/p/pendiente' } })
+    else await router.replace({ name: 'p-pendiente' })
   } catch (e) {
     errorEnvio.value = mensajeDe(e)
   } finally {
@@ -240,6 +244,7 @@ function atras() {
         </div>
       </div>
       <PoliticaDatos v-model="acepta" />
+      <CasillaOficio v-model="conOficio" />
       <p v-if="errorEnvio" class="text-sm text-peligro" role="alert">{{ errorEnvio }}</p>
       <UiButton bloque :deshabilitado="!acepta" :cargando="cargando" @click="enviar">Enviar a revisión</UiButton>
     </section>

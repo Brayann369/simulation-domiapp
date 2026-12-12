@@ -5,6 +5,7 @@ import { Ban, BadgeCheck, Bell, Headset, Heart, HeartHandshake, LogOut, MapPin, 
 import UiAvatar from '@/design/UiAvatar.vue'
 import UiBadge from '@/design/UiBadge.vue'
 import UiListItem from '@/design/UiListItem.vue'
+import EntradaTrabajos from '@/modules/trabajos/EntradaTrabajos.vue'
 import { useSesion } from '@/stores/sesion'
 import { formatearCelular } from '@/domain/rules/validacion'
 
@@ -41,6 +42,8 @@ async function salir() {
       <UiListItem :icono="HeartHandshake" titulo="Contacto de confianza" :subtitulo="c.contactoConfianza?.nombre ?? 'Recibe tus alertas de emergencia'" to="/c/perfil/contacto" />
       <UiListItem :icono="ShieldCheck" titulo="Verificar identidad" :subtitulo="verificacion" to="/c/verificar" />
     </div>
+    <!-- V9: Trabajos (CU-72, CU-73, RN-64) -->
+    <EntradaTrabajos />
     <!-- V8: moderación y avisos -->
     <div class="tarjeta mx-4 mt-4 divide-y divide-stone-100 overflow-hidden">
       <UiListItem :icono="Bell" titulo="Notificaciones" subtitulo="Avisos, sonido y vibración" to="/notificaciones" />

@@ -13,6 +13,7 @@ import { celularSchema, correoOpcionalSchema, errorDe, nombreSchema } from '@/do
 import { useSesion } from '@/stores/sesion'
 import PasoVerificarCelular from './PasoVerificarCelular.vue'
 import PoliticaDatos from './PoliticaDatos.vue'
+import CasillaOficio from '@/modules/trabajos/CasillaOficio.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,6 +28,8 @@ const nombre = ref(String(route.query.nombre ?? ''))
 const celular = ref('')
 const correo = ref(social?.proveedor === 'google' ? social.cuenta : '')
 const acepta = ref(false)
+/** V9 (CU-72): al terminar, sigue a registrar sus oficios. */
+const conOficio = ref(false)
 const errores = ref<Record<string, string | null>>({})
 const cargando = ref(false)
 const errorGeneral = ref<string | null>(null)
@@ -57,7 +60,8 @@ async function crear() {
   try {
     await api.auth.registrarCliente({ nombre: nombre.value, celular: celular.value, correo: correo.value, aceptaPolitica: acepta.value, social })
     await sesion.refrescar()
-    await router.replace({ name: 'c-inicio', query: { bienvenida: '1' } })
+    if (conOficio.value) await router.replace({ name: 'trabajos-oficios', query: { siguiente: '/c/inicio?bienvenida=1' } })
+    else await router.replace({ name: 'c-inicio', query: { bienvenida: '1' } })
   } catch (e) {
     errorGeneral.value = mensajeDe(e)
   } finally {
@@ -95,6 +99,7 @@ const atras = computed(() => paso.value === 0)
       <h1 class="text-3xl font-extrabold">{{ titulos[2] }}</h1>
       <p class="mt-1 mb-5 text-stone-500">Lee cómo cuidamos tus datos.</p>
       <PoliticaDatos v-model="acepta" />
+      <CasillaOficio v-model="conOficio" class="mt-4" />
       <p v-if="errorGeneral" class="mt-3 text-sm text-peligro" role="alert">{{ errorGeneral }}</p>
       <UiButton bloque class="mt-5" :deshabilitado="!acepta" :cargando="cargando" @click="crear">Crear mi cuenta</UiButton>
       <p class="mt-3 text-center text-xs text-stone-500">Con la cuenta básica puedes pedir pedidos, mandados y acarreos. Para traslados te pediremos verificar tu identidad.</p>

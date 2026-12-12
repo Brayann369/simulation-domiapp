@@ -19,6 +19,8 @@ export type EscenarioNucleo =
   | 'falta_producto'
   | 'pago_no_aparece'
   | 'ruta_sin_minimo'
+  // V9
+  | 'nadie_se_postula'
 
 export const ESCENARIOS_NUCLEO: { id: EscenarioNucleo; nombre: string; ayuda: string }[] = [
   { id: 'nadie_acepta', nombre: 'Nadie acepta', ayuda: 'Los bots rechazan: a los 5 min se pregunta otra ronda' },
@@ -36,6 +38,10 @@ export const ESCENARIOS_NEGOCIO: { id: EscenarioNucleo; nombre: string; ayuda: s
   { id: 'falta_producto', nombre: 'Falta un producto', ayuda: 'Al confirmar, el negocio marca un producto como agotado (CU-37 2a)' },
   { id: 'pago_no_aparece', nombre: 'Pago no aparece', ayuda: 'El primer comprobante de cada pedido "no aparece"; el cliente lo vuelve a subir (CU-39 1a)' },
   { id: 'ruta_sin_minimo', nombre: 'Ruta sin mínimo', ayuda: 'Los clientes bot no completan las rutas: al cierre el negocio propone un precio mayor (CU-70 2a)' },
+]
+/** V9: escenarios de Trabajos (sección Trabajos del simulador). */
+export const ESCENARIOS_TRABAJOS: { id: EscenarioNucleo; nombre: string; ayuda: string }[] = [
+  { id: 'nadie_se_postula', nombre: 'Nadie se postula', ayuda: 'Los trabajadores bot reciben la recomendación pero no dicen "Me interesa"' },
 ]
 import { ahora } from '../clock'
 import { emitir } from '../bus'
@@ -313,10 +319,11 @@ export const admin = {
       falta_producto: { faltaProducto: true },
       pago_no_aparece: { pagoNoAparece: true },
       ruta_sin_minimo: { rutaSinMinimo: true },
+      nadie_se_postula: { probPostularse: 0 },
     }
     escribir((db) => {
       db.config.bots = { ...BOTS_NORMAL, demoraAceptarSeg: [...BOTS_NORMAL.demoraAceptarSeg], ...cambios[nombre] }
-      anotar(db, 'admin', `Escenario del simulador: ${[...ESCENARIOS_NUCLEO, ...ESCENARIOS_NEGOCIO].find((e) => e.id === nombre)?.nombre ?? nombre}`)
+      anotar(db, 'admin', `Escenario del simulador: ${[...ESCENARIOS_NUCLEO, ...ESCENARIOS_NEGOCIO, ...ESCENARIOS_TRABAJOS].find((e) => e.id === nombre)?.nombre ?? nombre}`)
     })
   },
 

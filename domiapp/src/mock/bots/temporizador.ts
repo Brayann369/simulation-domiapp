@@ -3,10 +3,12 @@ import { esCliente, esPrestador } from '@/domain/types'
 import { leer } from '../db'
 import { ahora } from '../clock'
 import { admin } from '../server/admin'
+import { trabajosAdmin } from '../server/trabajos/admin'
 import { cerrarDiasPendientes } from '../server/rodamiento'
 import { avanzarBusquedas } from '../server/servicios'
 import { correrBots } from './servicios'
 import { avanzarRutas, correrBotNegocios } from './negocios'
+import { correrBotTrabajos } from './trabajos'
 
 export function tick(): void {
   const db = leer()
@@ -28,6 +30,10 @@ export function tick(): void {
       if (esCliente(u) && u.verificacion.estado === 'pendiente' && (u.verificacion.enviadaEn ?? t) <= limite)
         admin.aprobarVerificacion(u.id, 'bot')
     }
+    // V9 (RN-50): selfies de los prestadores para los oficios que exigen verificación.
+    for (const s of trabajosAdmin.selfiesPendientes()) {
+      if (s.enviadaEn <= limite) trabajosAdmin.aprobarSelfie(s.usuarioId, 'bot')
+    }
     // CU-51: confirma los comprobantes de rodamiento que llevan más de autoAprobarSeg.
     for (const pago of admin.pagosEnRevision()) {
       if (pago.enviadoEn <= limite) admin.confirmarPagoRodamiento(pago.prestadorId, 'bot')
@@ -43,6 +49,9 @@ export function tick(): void {
 
   // V7: negocio simulado y clientes bot de pedidos.
   correrBotNegocios(t)
+
+  // V9: chats de Trabajos de quien no tiene un teléfono abierto y alertas "Avísame" (CU-77, CU-85).
+  correrBotTrabajos(t)
 
   // CU-50: cierre diario a la "medianoche" del reloj simulado (también tras "Día siguiente").
   cerrarDiasPendientes()

@@ -705,3 +705,242 @@ export interface EntradaBitacora {
   tipo: 'sistema' | 'admin' | 'negocio' | 'bot' | 'sms' | 'sesion'
   texto: string
 }
+
+// ---------- V9: Trabajos (P12: CU-72 a CU-88, RN-48 a RN-66) ----------
+// Directorio de oficios y bolsa de empleo. No usa el núcleo del servicio: no hay asignación,
+// códigos, rodamiento ni comisión (RN-62).
+
+/** RN-49: oficio de la lista que mantiene el administrador (CU-87). */
+export interface Oficio {
+  id: Id
+  nombre: string
+  categoria: string
+  /** Palabras que llevan a este oficio ("maestro", "pañete" → Albañil). */
+  sinonimos: string[]
+  /** RN-50: solo aparece en búsquedas y recomendaciones con el nivel verificado. */
+  exigeVerificado: boolean
+  /** Un oficio desactivado no se puede elegir ni buscar. */
+  activo: boolean
+}
+
+/** RN-48 / CU-72 3a: oficio escrito en "Otro", hasta que el administrador lo revise (CU-87). */
+export interface OficioPropuesto {
+  id: Id
+  texto: string
+  usuarioId: Id
+  en: Instante
+  estado: 'pendiente' | 'aprobado' | 'unido' | 'rechazado'
+  /** Oficio creado (aprobado) o al que se unió como sinónimo (unido). */
+  oficioId?: Id
+}
+
+/** Un oficio del trabajador: de la lista (`oficioId`) o escrito en "Otro" (`propuestoId`). */
+export interface OficioDeTrabajador {
+  oficioId?: Id
+  propuestoId?: Id
+  /** CU-72 paso 3 */
+  anios: number
+}
+
+/**
+ * activo: aparece en búsquedas (si cumple RN-50) ·
+ * pendiente_asistido: lo creó otra persona y espera el código del trabajador (RN-64).
+ */
+export type EstadoPerfilTrabajador = 'activo' | 'pendiente_asistido'
+
+/**
+ * Perfil de trabajador: un rol de la cuenta (cliente o prestador), no una cuenta aparte. Se guarda
+ * aparte del usuario. Las estrellas, los trabajos confirmados y las insignias no se guardan aquí:
+ * los calcula el sistema a partir de los acuerdos (CU-73).
+ */
+export interface PerfilTrabajador {
+  usuarioId: Id
+  estado: EstadoPerfilTrabajador
+  /** RN-48: máximo 3. */
+  oficios: OficioDeTrabajador[]
+  /** RN-53 */
+  municipioBaseId: Id
+  /** Otros municipios a los que va (además del municipio base). */
+  municipios: Id[]
+  descripcion?: string
+  herramientasPropias?: boolean
+  /** "Desde $X el día" (CU-73). */
+  tarifaDesde?: number
+  /** Fotos de trabajos que ya hizo (data URL). */
+  fotos: string[]
+  /** RN-54: "Disponible hoy" hasta este instante (la medianoche). */
+  disponibleHasta?: Instante
+  /** RN-57: no recibe notificaciones de recomendaciones. */
+  silenciado?: boolean
+  /** RN-48: cuándo marcó "Soy mayor de 18 años". */
+  mayorDeEdadEn: Instante
+  creadoEn: Instante
+  /**
+   * RN-64: quién lo creó si fue un registro asistido. `codigo` es el que llegó por SMS al celular del
+   * trabajador; se borra cuando lo aprueba.
+   */
+  asistido?: { porUsuarioId?: Id; porAdministrador?: boolean; en: Instante; codigo?: string }
+  /** RN-50: selfie del prestador para los oficios que exigen verificación (el cliente usa CU-02). */
+  selfie?: VerificacionIdentidad
+  /** RN-63: oculto por reportes hasta que el administrador lo revise. */
+  oculto?: boolean
+}
+
+export type TipoPublicacion = 'puntual' | 'empleo'
+
+/** RN-56: para cuándo. La fecha (YYYY-MM-DD) se elige dentro de los próximos 7 días. */
+export type CuandoPublicacion = { tipo: 'hoy' } | { tipo: 'semana' } | { tipo: 'fecha'; dia: string }
+
+/** Quien publica o contrata: un usuario o un negocio (el negocio actúa desde el simulador). */
+export interface ParteTrabajos {
+  tipo: 'usuario' | 'negocio'
+  id: Id
+}
+
+export type EstadoPublicacion = 'activa' | 'cerrada' | 'vencida' | 'retirada'
+
+/** RN-59 y CU-88: por qué se cerró. */
+export type MotivoCierrePublicacion = 'ya_consegui' | 'cupos_llenos' | 'contratado' | 'vencida' | 'retirada'
+
+/** RN-58 / CU-80 */
+export interface Interesado {
+  trabajadorId: Id
+  mensaje: string
+  en: Instante
+  chatId: Id
+}
+
+/** RN-56: necesidad (trabajo puntual) u oferta de empleo con cupos. Nunca lleva la dirección exacta. */
+export interface Publicacion {
+  id: Id
+  autor: ParteTrabajos
+  tipo: TipoPublicacion
+  oficioId: Id
+  descripcion: string
+  municipioId: Id
+  /** Barrio o vereda. */
+  sector: string
+  cuando: CuandoPublicacion
+  fotos: string[]
+  /** Pesos, o "a convenir". Sin valor = no lo dijo. */
+  presupuesto?: number | 'a_convenir'
+  /** Solo en empleos. */
+  empleo?: { cupos: number; horario: string; pago: string }
+  estado: EstadoPublicacion
+  motivoCierre?: MotivoCierrePublicacion
+  creadaEn: Instante
+  venceEn: Instante
+  renovaciones: number
+  /** CU-83 1a: ya se le preguntó si quiere renovarla. */
+  avisoRenovarEnviado?: boolean
+  interesados: Interesado[]
+  /** CU-79: trabajadores a los que se les notificó. */
+  notificadosA: Id[]
+  /** CU-79 1a: se amplió a municipios cercanos. */
+  ampliada?: boolean
+  /** RN-63: oculta por reportes hasta que el administrador la revise. */
+  oculta?: boolean
+}
+
+/** RN-52: chat de Trabajos entre quien contrata y el trabajador, ligado a un perfil o a una publicación. */
+export interface ChatTrabajo {
+  id: Id
+  contratante: ParteTrabajos
+  trabajadorId: Id
+  publicacionId?: Id
+  creadoEn: Instante
+  ultimoMensajeEn: Instante
+  /** CU-77 3a: cerrado por un reporte. Los demás cierres se calculan (domain/rules/acuerdos.ts). */
+  cerradoPorReporte?: { por: Id; en: Instante }
+  /** Usuario → cuántos mensajes del chat ya leyó. */
+  leidos: Record<Id, number>
+}
+
+export type TipoMensajeTrabajo = 'texto' | 'foto' | 'audio' | 'numero' | 'acuerdo' | 'sistema'
+
+export interface MensajeTrabajo {
+  id: Id
+  chatId: Id
+  /** Id del usuario o negocio que escribe, o 'sistema'. */
+  de: Id | 'sistema'
+  tipo: TipoMensajeTrabajo
+  texto?: string
+  foto?: string
+  audio?: ArchivoGuardado
+  /** RN-51: tarjeta con el número que alguien decidió compartir. */
+  numero?: string
+  /** Tarjeta de "Contraté a" (CU-82). */
+  acuerdoId?: Id
+  en: Instante
+}
+
+/**
+ * CU-82: propuesto ("Contraté a", espera al trabajador) · rechazado · confirmado (cuenta en el
+ * perfil, RN-60) · terminado (pueden calificarse, CU-84) · cerrado (se acabó el plazo o ya se calificaron).
+ */
+export type EstadoAcuerdo = 'propuesto' | 'rechazado' | 'confirmado' | 'terminado' | 'cerrado'
+
+/** RN-61: del usuario al trabajador. Pública. */
+export interface CalificacionTrabajador {
+  estrellas: number
+  etiquetas: string[]
+  resena?: string
+  /** CU-84 4a: el trabajador responde una sola vez. */
+  respuesta?: { texto: string; en: Instante }
+  en: Instante
+}
+
+/** RN-61: del trabajador al usuario. Solo la ven los trabajadores. */
+export interface CalificacionContratante {
+  pagoLoAcordado: boolean
+  respetoElTrato: boolean
+  en: Instante
+}
+
+export interface AcuerdoTrabajo {
+  id: Id
+  contratante: ParteTrabajos
+  trabajadorId: Id
+  publicacionId?: Id
+  chatId: Id
+  estado: EstadoAcuerdo
+  propuestoEn: Instante
+  confirmadoEn?: Instante
+  terminadoEn?: Instante
+  /** Decisión 22: cuándo se preguntó "¿Ya terminó?". */
+  preguntaTerminoEn?: Instante
+  cerradoEn?: Instante
+  calificaciones: { alTrabajador?: CalificacionTrabajador; alContratante?: CalificacionContratante }
+}
+
+/** CU-85 */
+export interface AlertaTrabajo {
+  id: Id
+  usuarioId: Id
+  oficioId: Id
+  municipioId: Id
+  creadaEn: Instante
+  venceEn: Instante
+  cerradaEn?: Instante
+  motivoCierre?: 'aviso' | 'vencida'
+}
+
+/** CU-86 paso 2 */
+export type MotivoReporte = 'cobro' | 'oferta_falsa' | 'ilegal' | 'ofensas' | 'otro'
+
+export interface ReporteTrabajos {
+  id: Id
+  autorId: Id
+  objetivo: { tipo: 'publicacion' | 'perfil' | 'chat'; id: Id }
+  motivo: MotivoReporte
+  texto?: string
+  en: Instante
+  /** pendiente: cuenta para ocultar (RN-63) · descartado y atendido: ya lo revisó el administrador. */
+  estado: 'pendiente' | 'descartado' | 'atendido'
+}
+
+/** Conteo de algo en un día del reloj simulado (clave YYYY-MM-DD). */
+export interface ConteoDia {
+  dia: string
+  cantidad: number
+}

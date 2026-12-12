@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { leer, mutar, reiniciar } from '@/mock/db'
+import { DB_VERSION, leer, mutar, reiniciar } from '@/mock/db'
 import { ahora, avanzar, fijarVelocidad } from '@/mock/clock'
 import { escuchar } from '@/mock/bus'
 import { TIEMPO } from '@/domain/config'
@@ -13,12 +13,41 @@ describe('base simulada', () => {
     expect(db.municipios.map((m) => m.id)).toEqual(['barbosa', 'guepsa', 'velez', 'moniquira'])
     expect(db.usuarios.filter((u) => u.rol === 'domiciliario')).toHaveLength(12)
     expect(db.usuarios.filter((u) => u.rol === 'conductor_carga')).toHaveLength(4)
-    // 4 clientes de las cuentas demo + 8 clientes bot de las rutas compartidas (V7).
-    expect(db.usuarios.filter((u) => u.rol === 'cliente')).toHaveLength(12)
+    // 4 clientes de las cuentas demo + 8 clientes bot de las rutas compartidas (V7)
+    // + 11 clientes con oficio del seed de Trabajos (V9).
+    expect(db.usuarios.filter((u) => u.rol === 'cliente')).toHaveLength(23)
     expect(db.rutas.filter((r) => r.estado === 'abierta')).toHaveLength(2)
     expect(db.negocios).toHaveLength(10)
     expect(db.direcciones.length).toBeGreaterThanOrEqual(40)
     expect(db.servicios.length).toBeGreaterThan(0)
+    // V9: lista de oficios de P12, 13 trabajadores sembrados y 4 publicaciones (entrega 4).
+    expect(db.version).toBe(DB_VERSION)
+    expect(db.oficios).toHaveLength(37)
+    expect(db.perfilesTrabajador).toHaveLength(13)
+    expect(db.publicaciones.map((p) => p.id)).toEqual(['pub-seed-1', 'pub-seed-2', 'pub-seed-3', 'pub-seed-4'])
+    // Solo la del muro trae un interesado (cada publicación con sus propias listas).
+    expect(db.publicaciones.map((p) => p.interesados.length)).toEqual([1, 0, 0, 0])
+  })
+
+  it('V9: una base de la versión 9 pasa a la 10 sin perder datos', () => {
+    const actual = leer()
+    const usuarios = actual.usuarios.length
+    const servicios = actual.servicios.length
+    const v9 = JSON.parse(JSON.stringify(actual)) as Record<string, unknown>
+    v9.version = 9
+    for (const k of ['oficios', 'oficiosPropuestos', 'perfilesTrabajador', 'publicaciones', 'chatsTrabajo', 'mensajesTrabajo', 'acuerdosTrabajo', 'alertasTrabajo', 'reportesTrabajo', 'recomendacionesDia', 'botPlanesTrabajos', 'semillaTrabajos'])
+      delete v9[k]
+    ;(v9.usuarios as { nombre: string }[])[0]!.nombre = 'Dato de prueba'
+    localStorage.setItem('domiapp:db', JSON.stringify(v9))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'domiapp:db' }))
+    const migrada = leer()
+    expect(migrada.version).toBe(DB_VERSION)
+    expect(migrada.usuarios).toHaveLength(usuarios)
+    expect(migrada.usuarios[0]!.nombre).toBe('Dato de prueba')
+    expect(migrada.servicios).toHaveLength(servicios)
+    expect(migrada.oficios).toHaveLength(37)
+    expect(migrada.perfilesTrabajador).toHaveLength(13)
+    expect(migrada.semillaTrabajos).toBeGreaterThan(0)
   })
 
   it('persiste, avisa por el bus y se reinicia', () => {

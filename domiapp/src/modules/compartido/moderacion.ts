@@ -1,6 +1,6 @@
 // V8: textos de moderación (quejas, casos, notificaciones) y la línea de tiempo del servicio.
 import type { Component } from 'vue'
-import { Bike, Bell, ShieldAlert, ShoppingBag, Store, UserCheck, Wallet } from 'lucide-vue-next'
+import { Bike, Bell, Hammer, ShieldAlert, ShoppingBag, Store, UserCheck, Wallet } from 'lucide-vue-next'
 import type { CasoAtencion, CategoriaQueja, QuejaVista, TipoNotificacion } from '@/api'
 import type { EventoServicio } from '@/domain/types'
 import { dinero } from '@/domain/formato'
@@ -50,6 +50,7 @@ export const ICONO_NOTIFICACION: Record<TipoNotificacion, { icono: Component; cl
   rodamiento: { icono: Wallet, clase: 'bg-amber-50 text-amber-700' },
   moderacion: { icono: ShieldAlert, clase: 'bg-rose-50 text-rose-700' },
   negocio: { icono: Store, clase: 'bg-violet-50 text-violet-700' },
+  trabajos: { icono: Hammer, clase: 'bg-lime-50 text-lime-800' },
 }
 export const iconoNotificacion = (t: TipoNotificacion) => ICONO_NOTIFICACION[t] ?? { icono: Bell, clase: 'bg-stone-100 text-stone-600' }
 

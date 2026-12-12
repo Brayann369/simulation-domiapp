@@ -22,7 +22,14 @@ import type {
   Lugar,
   MensajeChat,
   Municipio,
+  Oficio,
   Paquete,
+  PerfilTrabajador,
+  MensajeTrabajo,
+  CuandoPublicacion,
+  EstadoPublicacion,
+  MotivoCierrePublicacion,
+  TipoPublicacion,
   PorteMoto,
   Recorrido,
   Referencia,
@@ -748,7 +755,7 @@ export interface BloqueoVista {
   desde: number
 }
 
-export type TipoNotificacion = 'servicio' | 'pedido' | 'cuenta' | 'rodamiento' | 'moderacion' | 'negocio'
+export type TipoNotificacion = 'servicio' | 'pedido' | 'cuenta' | 'rodamiento' | 'moderacion' | 'negocio' | 'trabajos'
 
 export interface Notificacion {
   id: string
@@ -797,6 +804,368 @@ export interface ChatApi {
   enviar(servicioId: string, m: { texto?: string; foto?: string; punto?: Punto }): Promise<MensajeChat>
 }
 
+// ---------- V9: Trabajos (P12, CU-72 a CU-88) ----------
+// Ojo con el nombre: `trabajo` (V3) es el turno del prestador; `trabajos` es el directorio de
+// oficios y la bolsa de empleo del pueblo. No usa el núcleo del servicio (RN-62).
+
+export interface CategoriaOficios {
+  categoria: string
+  oficios: Oficio[]
+}
+
+/** Un oficio que se elige al registrar o editar: de la lista, un "Otro" ya escrito o uno nuevo. */
+export interface OficioElegido {
+  oficioId?: string
+  /** "Otro" que ya estaba en el perfil (se conserva al editar). */
+  propuestoId?: string
+  /** "Otro" nuevo, escrito por el trabajador (CU-72 3a). */
+  propuesto?: string
+  anios: number
+}
+
+/** CU-72 */
+export interface DatosRegistroOficios {
+  /** RN-48 (decisión 1): marcó "Soy mayor de 18 años". */
+  mayorDeEdad: boolean
+  oficios: OficioElegido[]
+  municipioBaseId: string
+  /** Otros municipios a los que va. */
+  municipios: string[]
+}
+
+/** CU-73: lo que el trabajador puede cambiar. Estrellas, reseñas, acuerdos e insignias no (los calcula el sistema). */
+export interface CambiosPerfilTrabajador {
+  descripcion?: string
+  oficios?: OficioElegido[]
+  municipioBaseId?: string
+  municipios?: string[]
+  herramientasPropias?: boolean
+  /** null = quitar la tarifa de referencia. */
+  tarifaDesde?: number | null
+  fotos?: string[]
+}
+
+/** RN-64: datos de la persona a la que se le crea el perfil. */
+export interface DatosRegistroAsistido extends DatosRegistroOficios {
+  nombre: string
+  celular: string
+}
+
+/**
+ * Estado de cada oficio en el perfil propio:
+ * visible · falta_verificar (RN-50, CU-72 3b) · verificacion_en_revision · otro_pendiente (CU-72 3a) ·
+ * otro_rechazado · inactivo (el administrador lo desactivó).
+ */
+export type EstadoOficioPerfil = 'visible' | 'falta_verificar' | 'verificacion_en_revision' | 'otro_pendiente' | 'otro_rechazado' | 'inactivo'
+
+export interface OficioEnPerfil {
+  oficioId?: string
+  propuestoId?: string
+  nombre: string
+  anios: number
+  exigeVerificado: boolean
+  estado: EstadoOficioPerfil
+}
+
+export type InsigniaTrabajador = 'verificado' | 'nuevo' | 'disponible_hoy'
+
+/** CU-84: reseña pública, con la respuesta del trabajador si la hay. */
+export interface ResenaTrabajo {
+  /** "Rosalba P." */
+  autor: string
+  estrellas: number
+  etiquetas: string[]
+  texto?: string
+  respuesta?: string
+  en: number
+}
+
+/** CU-76: perfil del trabajador como lo ven los demás. Nunca trae el celular (RN-51). */
+export interface VistaTrabajador {
+  usuarioId: string
+  nombre: string
+  foto?: string
+  /** Solo los oficios visibles. */
+  oficios: { oficioId: string; nombre: string; anios: number }[]
+  municipioBase: { id: string; nombre: string }
+  /** Los otros municipios a los que va. */
+  municipios: { id: string; nombre: string }[]
+  descripcion?: string
+  herramientasPropias?: boolean
+  tarifaDesde?: number
+  fotos: string[]
+  estrellas: number
+  totalResenas: number
+  /** RN-60 */
+  trabajosConfirmados: number
+  insignias: InsigniaTrabajador[]
+  /** Las más recientes primero. */
+  resenas: ResenaTrabajo[]
+  /** Mediana de minutos hasta su primer mensaje (RN-55). */
+  respuestaMin?: number
+}
+
+/** CU-73: el perfil propio, con lo que falta para aparecer en búsquedas. */
+export interface MiPerfilTrabajador {
+  perfil: PerfilTrabajador
+  oficios: OficioEnPerfil[]
+  /** RN-50: el cliente se verifica con CU-02; el prestador con una selfie (decisión 3). */
+  verificacion: { tipo: 'cliente' | 'selfie'; estado: 'ninguna' | 'pendiente' | 'aprobada' | 'rechazada'; motivoRechazo?: string }
+  /** Al menos un oficio aparece en búsquedas. */
+  visible: boolean
+  /** Por qué no aparece, si no aparece. */
+  motivoNoVisible?: string
+  disponibleHoy: boolean
+  /** "Así te ven" (CU-73 paso 4). */
+  publico: VistaTrabajador
+}
+
+/** RN-64: perfil que otra persona creó para quien tiene la sesión y espera su aprobación. */
+export interface AsistidoPendiente {
+  porNombre: string
+  oficios: string[]
+  municipioBase: string
+  /** La cuenta se creó con el registro asistido: falta aceptar la política de datos. */
+  requierePolitica: boolean
+}
+
+// --- Entrega 3: buscar y contactar (CU-75, CU-76, CU-77, CU-85) ---
+
+export interface FiltrosTrabajadores {
+  /** RN-53: incluir la sección "Cercanos" (por defecto sí). */
+  cercanos?: boolean
+  /** RN-54 */
+  disponiblesHoy?: boolean
+  /** RN-50 */
+  verificados?: boolean
+  /** CU-75 2b (decisión 10): también los que viven en un municipio vecino aunque no marcaron el del usuario. */
+  ampliado?: boolean
+}
+
+/** CU-75: lo que escribió el usuario, o el oficio que tocó en la lista. */
+export interface BusquedaTrabajadores extends FiltrosTrabajadores {
+  texto?: string
+  oficioId?: string
+}
+
+export interface ResultadoBusquedaTrabajadores {
+  /** El oficio reconocido por sus sinónimos (RN-49); null si no corresponde a ninguno. */
+  oficio: { id: string; nombre: string } | null
+  /** CU-75 2a: los oficios más parecidos a lo que escribió. */
+  parecidos: { id: string; nombre: string }[]
+  /** RN-66 (decisión 14): busca un vendedor o un negocio. */
+  esNegocio: boolean
+  municipio: { id: string; nombre: string }
+  /** RN-53: los de su municipio, ya ordenados (RN-54, RN-55). */
+  propios: VistaTrabajador[]
+  /** Los de otros municipios que van al suyo. */
+  cercanos: VistaTrabajador[]
+  /** Cuántos quedaron fuera por los filtros. */
+  ocultosPorFiltros: number
+  /** CU-75 2b: cuántos viven en un municipio vecino sin haber marcado el suyo (salen con `ampliado`). */
+  enVecinos: number
+  /** CU-85: la alerta activa del usuario para este oficio, si la tiene. */
+  alerta?: AlertaTrabajoVista
+}
+
+/** CU-76: el perfil público, con lo que depende de quién lo mira. */
+export interface PerfilTrabajadorVista extends VistaTrabajador {
+  esYo: boolean
+  /** Chat abierto que ya tiene con este trabajador. */
+  chatId?: string
+}
+
+export interface ResumenChatTrabajo {
+  id: string
+  otro: { id: string; nombre: string; foto?: string }
+  /** Quien tiene la sesión es el trabajador del chat. */
+  soyTrabajador: boolean
+  /** Oficios visibles del trabajador, para el encabezado. */
+  oficios: string[]
+  ultimo?: { texto: string; en: number; mio: boolean }
+  noLeidos: number
+  /** RN-52: cerrado = queda en el historial, de solo lectura. */
+  abierto: boolean
+  /** Entrega 4: el chat empezó con "Me interesa" en una publicación (CU-80). */
+  publicacion?: { id: string; oficio: string }
+}
+
+export interface VistaChatTrabajo extends ResumenChatTrabajo {
+  mensajes: MensajeTrabajo[]
+  /** Por qué ya no se puede escribir. */
+  motivoCerrado?: string
+  /** RN-51 (decisión 24): ya compartió su número en este chat. */
+  compartiNumero: boolean
+}
+
+/** CU-77 paso 3: texto, foto o nota de voz. */
+export interface NuevoMensajeTrabajo {
+  texto?: string
+  foto?: string
+  audio?: ArchivoGuardado
+}
+
+/** CU-85 */
+export interface AlertaTrabajoVista {
+  id: string
+  oficioId: string
+  oficio: string
+  municipio: string
+  venceEn: number
+}
+
+// --- Entrega 4: publicar y postularse (CU-78 a CU-81, CU-83) ---
+
+/** CU-78 pasos 2 a 4. */
+export interface DatosPublicacion {
+  tipo: TipoPublicacion
+  /** Confirmado por el usuario (el sistema lo sugiere del texto). */
+  oficioId: string
+  descripcion: string
+  /** Barrio o vereda, nunca la dirección exacta (RN-56). */
+  sector: string
+  cuando: CuandoPublicacion
+  fotos: string[]
+  presupuesto?: number | 'a_convenir'
+  /** Solo en empleos. */
+  empleo?: { cupos: number; horario: string; pago: string }
+}
+
+/** Una publicación en una lista (Ofertas, Mis publicaciones, Ofertas para mí). */
+export interface ResumenPublicacion {
+  id: string
+  tipo: TipoPublicacion
+  oficio: { id: string; nombre: string }
+  descripcion: string
+  municipio: { id: string; nombre: string }
+  sector: string
+  cuando: CuandoPublicacion
+  presupuesto?: number | 'a_convenir'
+  empleo?: { cupos: number; horario: string; pago: string }
+  /** Primera foto, para la tarjeta. */
+  foto?: string
+  autor: { nombre: string; esNegocio: boolean; foto?: string }
+  estado: EstadoPublicacion
+  creadaEn: number
+  venceEn: number
+  interesados: number
+  /** Es de quien tiene la sesión. */
+  propia: boolean
+  /** Quien tiene la sesión ya dijo "Me interesa". */
+  meInteresa: boolean
+  /** Decisión 12: es de uno de sus oficios y de un municipio al que va. */
+  paraMi: boolean
+}
+
+/** CU-81: un interesado, como lo ve quien publicó (RN-58). */
+export interface InteresadoVista {
+  trabajador: VistaTrabajador
+  mensaje: string
+  en: number
+  chatId: string
+}
+
+/** La publicación según quién la mira. */
+export interface VistaPublicacion extends ResumenPublicacion {
+  fotos: string[]
+  motivoCierre?: MotivoCierrePublicacion
+  renovaciones: number
+  // --- Solo quien publicó ---
+  /** CU-81 */
+  listaInteresados?: InteresadoVista[]
+  /** CU-79: a cuántos trabajadores se les notificó. */
+  notificados?: number
+  /** CU-79 1a: no hay trabajadores del oficio que vayan al municipio. */
+  sinTrabajadores?: boolean
+  /** CU-79 1a: todavía se puede ampliar a municipios cercanos. */
+  puedeAmpliar?: boolean
+  /** CU-83 1a: ya se puede renovar (desde el aviso, un día antes de vencer). */
+  puedeRenovar?: boolean
+  // --- Solo el trabajador ---
+  /** CU-80 2a y decisión 6: por qué no puede decir "Me interesa" (sin valor = puede). Ausente si no tiene perfil. */
+  noPuedePostularse?: string
+  puedePostularse?: boolean
+  /** El chat que abrió al decir "Me interesa". */
+  miChatId?: string
+}
+
+/** CU-79 y RN-57: lo que ve el trabajador en "Ofertas para mí". */
+export interface OfertasParaMi {
+  publicaciones: ResumenPublicacion[]
+  silenciado: boolean
+  recibidasHoy: number
+  maximoDia: number
+}
+
+export interface TrabajosApi {
+  /** CU-72 paso 2 y CU-75: oficios activos agrupados por categoría, con sus sinónimos (RN-49). */
+  oficios(): Promise<CategoriaOficios[]>
+
+  // --- Entrega 2: perfil de trabajador (CU-72, CU-73, CU-74) ---
+  /** null si quien tiene la sesión no tiene perfil de trabajador. */
+  miPerfil(): Promise<MiPerfilTrabajador | null>
+  /** CU-72. Errores: datos_invalidos (sin la casilla de mayor de 18, más de 3 oficios…), no_permitido (ya tiene perfil). */
+  registrarOficios(d: DatosRegistroOficios): Promise<MiPerfilTrabajador>
+  /** CU-73 */
+  actualizarPerfil(c: CambiosPerfilTrabajador): Promise<MiPerfilTrabajador>
+  /** CU-74: hasta la medianoche, o hasta apagarlo (RN-54). */
+  disponibleHoy(activo: boolean): Promise<MiPerfilTrabajador>
+  /** RN-50 (decisión 3): selfie del prestador para los oficios que exigen el nivel verificado. */
+  enviarSelfieTrabajos(selfie: string): Promise<MiPerfilTrabajador>
+  /** RN-64: crea el perfil de otra persona; le llega un código por SMS. Devuelve el celular al que se envió. */
+  registrarAsistido(d: DatosRegistroAsistido): Promise<{ celular: string }>
+  /** RN-64: el perfil que otra persona creó para quien tiene la sesión, si espera aprobación. */
+  asistidoPendiente(): Promise<AsistidoPendiente | null>
+  /** RN-64: lo aprueba con el código. Errores: codigo_invalido, politica_no_aceptada. */
+  confirmarAsistido(codigo: string, aceptaPolitica: boolean): Promise<MiPerfilTrabajador>
+  /** RN-64: no lo quiere; el perfil se borra. */
+  rechazarAsistido(): Promise<void>
+
+  // --- Entrega 3: buscar y contactar (CU-75, CU-76, CU-77, CU-85) ---
+  /** CU-75: trabajadores visibles del oficio para el municipio de quien busca (nunca él mismo). */
+  buscar(b: BusquedaTrabajadores): Promise<ResultadoBusquedaTrabajadores>
+  /** CU-76. Error: no_encontrado (no existe, no tiene oficios visibles o está oculto). */
+  perfilTrabajador(usuarioId: string): Promise<PerfilTrabajadorVista>
+  /** CU-77: abre (o reutiliza) el chat con el trabajador. Errores: no_permitido (a sí mismo, desde la app de prestadores), no_encontrado. */
+  abrirChat(trabajadorId: string): Promise<{ chatId: string }>
+  /** CU-77: los chats de Trabajos de quien tiene la sesión, como contratante o como trabajador. */
+  chats(): Promise<ResumenChatTrabajo[]>
+  /** CU-77: el chat con sus mensajes; los marca como leídos. Errores: no_encontrado, no_permitido (no es suyo). */
+  chat(chatId: string): Promise<VistaChatTrabajo>
+  /** CU-77. Errores: no_permitido (chat cerrado, RN-52), datos_invalidos (vacío, muy largo). */
+  enviar(chatId: string, m: NuevoMensajeTrabajo): Promise<MensajeTrabajo>
+  /** RN-51 (decisión 24): manda una tarjeta con su número. */
+  compartirNumero(chatId: string): Promise<MensajeTrabajo>
+  /** CU-85: avisa cuando alguien registre el oficio en su municipio o uno cercano. Error: no_permitido (ya hay trabajadores). */
+  crearAlerta(oficioId: string): Promise<AlertaTrabajoVista>
+  alertas(): Promise<AlertaTrabajoVista[]>
+  cancelarAlerta(id: string): Promise<void>
+
+  // --- Entrega 4: publicar y postularse (CU-78 a CU-81, CU-83) ---
+  /**
+   * CU-78 y CU-79: publica y recomienda a los trabajadores. Errores: texto_no_permitido (CU-78 5a,
+   * con el motivo), datos_invalidos, no_permitido (desde la app de prestadores, decisión 5).
+   */
+  publicar(d: DatosPublicacion): Promise<{ id: string; notificados: number; sinTrabajadores: boolean }>
+  /** RN-65: publicaciones activas del municipio del usuario y de las que son para él. `paraMi` = solo las suyas (decisión 12). */
+  ofertas(filtro?: { paraMi?: boolean }): Promise<ResumenPublicacion[]>
+  /** Error: no_encontrado (no existe u oculta). */
+  publicacion(id: string): Promise<VistaPublicacion>
+  misPublicaciones(): Promise<ResumenPublicacion[]>
+  /** RN-65: lo que ve el trabajador en la app de prestadores. */
+  ofertasParaMi(): Promise<OfertasParaMi>
+  /** CU-80: se agrega a los interesados y abre el chat con el mensaje. Errores: no_permitido (con el motivo), datos_invalidos. */
+  meInteresa(publicacionId: string, mensaje: string): Promise<{ chatId: string }>
+  /** CU-83 "Ya conseguí": cierra y avisa a los interesados. */
+  cerrar(publicacionId: string): Promise<void>
+  /** CU-83 1a: suma otra vigencia (7 días o 24 h). */
+  renovar(publicacionId: string): Promise<void>
+  /** CU-79 1a: la recomienda también a los de municipios vecinos. */
+  ampliarACercanos(publicacionId: string): Promise<{ notificados: number }>
+  /** RN-57 */
+  silenciarRecomendaciones(silenciar: boolean): Promise<void>
+}
+
 export interface Api {
   auth: AuthApi
   perfil: PerfilApi
@@ -810,6 +1179,7 @@ export interface Api {
   chatNegocio: ChatNegocioApi
   moderacion: ModeracionApi
   notificaciones: NotificacionesApi
+  trabajos: TrabajosApi
   tiempoReal: TiempoRealApi
   reloj: RelojApi
 }

@@ -151,6 +151,93 @@ export const CONFIG = {
 
   /** RN-13: largo de los códigos de recogida y entrega. */
   codigoServicioLongitud: 4,
+
+  /**
+   * V9, Trabajos (P12). Los valores marcados "Provisional" son propuestas sin confirmar: los de
+   * P12 o los que resolvieron un hueco del informe (el número de la decisión es el del plan de la v9).
+   */
+  trabajos: {
+    /** RN-48 */
+    maximoOficios: 3,
+    edadMinima: 18,
+    /** RN-57 */
+    recomendacionesPorDia: 5,
+    /** RN-59 */
+    vigenciaDias: 7,
+    vigenciaHoyHoras: 24,
+    /** CU-83 1a: se pregunta si quiere renovar un día antes de vencer. */
+    avisoRenovarAntesMs: DIA,
+    /** Provisional (decisión 16): las de "para hoy" duran 24 h; el aviso llega 2 h antes. */
+    avisoRenovarHoyAntesMs: 2 * HORA,
+    /** Provisional, RN-55: con menos trabajos confirmados el trabajador cuenta como "nuevo". */
+    trabajosParaDejarDeSerNuevo: 3,
+    /** Provisional, RN-61 */
+    diasParaCalificar: 15,
+    /** Provisional, RN-63: reportes de usuarios distintos para ocultar. */
+    reportesParaOcultar: 3,
+
+    /** Provisional (decisión 8), RN-54 y RN-55: orden de los resultados dentro de cada bloque. */
+    orden: {
+      pesos: { cercania: 0.4, estrellas: 0.4, respuesta: 0.2 },
+      cercaniaPropio: 1,
+      cercaniaCercano: 0.5,
+      /** Promedio previo para quien tiene pocas reseñas: cuenta como `peso` reseñas de `promedio` estrellas. */
+      estrellasPrevias: { promedio: 4, peso: 3 },
+      /** Mediana de minutos hasta el primer mensaje: hasta `rapidaMin` vale 1, desde `lentaMin` vale 0. */
+      respuestaRapidaMin: 10,
+      respuestaLentaMin: 240,
+      /** Sin datos de respuesta. */
+      respuestaNeutra: 0.5,
+      /** Puestos (desde 1) reservados para trabajadores nuevos en cada bloque. */
+      puestosNuevos: [3, 6],
+    },
+    /** Decisión 9: municipios vecinos (CU-75 2b, CU-79 1a, CU-85). */
+    municipiosCercanos: {
+      barbosa: ['guepsa', 'velez', 'moniquira'],
+      guepsa: ['barbosa', 'velez'],
+      velez: ['barbosa', 'guepsa'],
+      moniquira: ['barbosa'],
+    } as Readonly<Record<string, readonly string[]>>,
+    /** Provisional (decisión 11), CU-79: tope de trabajadores notificados por publicación. */
+    maximoNotificadosPorPublicacion: 15,
+    /** Provisional (decisión 13), CU-85 */
+    alertaVigenciaDias: 30,
+    /** Provisional (decisión 18), CU-78 5a y RN-63: se comparan sin tildes ni mayúsculas, palabra por palabra (se escriben con tilde porque así se muestran en el aviso). */
+    palabrasCobro: [
+      'inscripción',
+      'afiliación',
+      'cuota de ingreso',
+      'membresía',
+      'pague para',
+      'pagar para trabajar',
+      'consigne',
+      'kit de inicio',
+      'valor del formulario',
+      'derecho a trabajar',
+    ],
+    palabrasIlegales: ['raspachín', 'raspachines', 'raspar coca', 'hoja de coca', 'cultivo de coca', 'marihuana', 'contrabando', 'sicario', 'armas'],
+    /** Decisión 14, RN-66: quien busca esto quiere un negocio, no un oficio. */
+    palabrasDeNegocio: ['empanada', 'empanadas', 'vendedor', 'vendedora', 'ambulante', 'tienda', 'venta', 'vendo', 'almuerzo', 'almuerzos'],
+    /** Provisional (decisión 19) */
+    maximoFotosPerfil: 6,
+    maximoFotosPublicacion: 3,
+    maximoMensajeInteres: 200,
+    /** Provisional (decisión 22): "¿Ya terminó?" a los 30 días de confirmado; sin respuesta en 7 más, se termina solo. */
+    preguntarTerminoTrasDias: 30,
+    terminarSoloTrasDias: 7,
+    /** Provisional (decisión 23): un chat de perfil sin publicación ni acuerdo pasa al historial tras 15 días sin mensajes. */
+    chatPerfilInactivoDias: 15,
+    /** CU-84 paso 2 */
+    etiquetasTrabajador: ['Puntual', 'Limpio', 'Cumplió el precio'],
+    /**
+     * Provisional (decisión 17), RN-56: barrios y veredas que se eligen como sector de una publicación
+     * (más "Otro", que se escribe). Son los mismos del seed; con backend saldrían de cada municipio.
+     */
+    sectores: {
+      barrios: ['El Centro', 'San Luis', 'La Esperanza', 'Los Alpes', 'El Prado', 'Villa del Río', 'La Pradera', 'Santa Ana'],
+      veredas: ['Vereda La Palma', 'Vereda El Cerro', 'Vereda San José', 'Vereda Buenavista', 'Vereda El Hatillo'],
+    },
+  },
 } as const
 
 /** Reglas sin una constante numérica: se cumplen en el flujo o en la UI. */
@@ -184,6 +271,20 @@ export const REGLAS_SIN_CONSTANTE: Record<string, string> = {
   'RN-43': 'Rutas compartidas de negocios de comida',
   'RN-45': 'La ruta sale solo si completa el mínimo',
   'RN-47': 'Categorías de comida administradas',
+  // V9, Trabajos (las demás RN-48 a RN-66 tienen su constante en CONFIG.trabajos o en la lista de oficios)
+  'RN-49': 'Lista de oficios con categoría y sinónimos; búsqueda sin tildes ni mayúsculas',
+  'RN-50': 'Aseo y cuidado de niños o adultos mayores exigen el nivel verificado (marcado en cada oficio)',
+  'RN-51': 'El teléfono del trabajador no aparece; el contacto empieza por el chat de Trabajos',
+  'RN-52': 'El chat de Trabajos sigue abierto mientras haya publicación activa o un trabajo sin calificar',
+  'RN-53': 'Primero los trabajadores del municipio; después, en "Cercanos", los que van a él',
+  'RN-54': '"Disponible hoy" dura hasta la medianoche y sale primero',
+  'RN-56': 'La publicación nunca muestra la dirección exacta',
+  'RN-58': '"Me interesa" con un mensaje corto abre el chat',
+  'RN-60': 'Solo los trabajos confirmados por los dos cuentan y permiten calificar',
+  'RN-62': 'DomiApp no interviene en el precio, el pago ni la calidad; Trabajos es gratis',
+  'RN-64': 'Registro asistido que se activa con el código del trabajador',
+  'RN-65': 'Trabajos en las dos apps: pestaña en la de clientes, ofertas en la de prestadores',
+  'RN-66': 'Los vendedores se registran como negocio sin local, no como oficio',
 }
 
 export const NOMBRE_VEHICULO: Record<string, string> = {

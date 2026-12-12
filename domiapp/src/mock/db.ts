@@ -3,14 +3,24 @@
 // guarda y avisa a las demás pestañas.
 import type { CasoAtencion, CategoriaQueja, Notificacion, PreferenciasNotificacion } from '@/api/contratos'
 import type {
+  AcuerdoTrabajo,
+  AlertaTrabajo,
+  ChatTrabajo,
+  ConteoDia,
   Direccion,
   EntradaBitacora,
   MensajeChat,
   MensajeNegocio,
+  MensajeTrabajo,
   Municipio,
   Negocio,
+  Oficio,
+  OficioPropuesto,
   Pedido,
+  PerfilTrabajador,
   Producto,
+  Publicacion,
+  ReporteTrabajos,
   Resena,
   Rodamiento,
   RutaCompartida,
@@ -20,10 +30,11 @@ import type {
 import { esPrestador } from '@/domain/types'
 import { conductoresNuevos, crearSeed, ponerPortes, sembrarModeracion } from './seed'
 import { ponerRetratos } from './seed/retratos'
+import { SEMILLA_TRABAJOS, sembrarTrabajos } from './seed/trabajos'
 import { vaciarArchivos } from '@/platform/archivos'
 import { emitir, escuchar } from './bus'
 
-export const DB_VERSION = 9
+export const DB_VERSION = 10
 const CLAVE = 'domiapp:db'
 /** Fuera de la base a propósito: el latido no debe disparar el aviso de "cambio" a las pestañas. */
 export const CLAVE_PRESENCIA = 'domiapp:presencia'
@@ -64,6 +75,11 @@ export interface ConfigBots {
   rutaSinMinimo: boolean
   /** Probabilidad (0 a 1) de que el negocio pida el domiciliario programado (~20 min) en vez de inmediato. */
   probProgramado: number
+  // --- V9: Trabajos (opcionales: una base de antes no los tiene y se usa BOTS_NORMAL) ---
+  /** Probabilidad (0 a 1) de que un trabajador bot notificado se postule (0 = escenario "Nadie se postula"). */
+  probPostularse?: number
+  /** Segundos (reloj simulado) que tarda un trabajador bot en decir "Me interesa". */
+  demoraPostularseSeg?: [number, number]
 }
 
 export { BOTS_NORMAL } from './seed'
@@ -182,6 +198,24 @@ export interface DB {
   notificaciones: Record<string, Notificacion[]>
   /** Usuario → preferencias de sonido y vibración (sin valor = ambas activas). */
   preferenciasNotif: Record<string, PreferenciasNotificacion>
+  // --- V9: Trabajos (P12) ---
+  /** RN-49 / CU-87 */
+  oficios: Oficio[]
+  /** CU-72 3a: oficios escritos en "Otro". */
+  oficiosPropuestos: OficioPropuesto[]
+  perfilesTrabajador: PerfilTrabajador[]
+  publicaciones: Publicacion[]
+  chatsTrabajo: ChatTrabajo[]
+  mensajesTrabajo: MensajeTrabajo[]
+  acuerdosTrabajo: AcuerdoTrabajo[]
+  alertasTrabajo: AlertaTrabajo[]
+  reportesTrabajo: ReporteTrabajos[]
+  /** RN-57: trabajador → recomendaciones que recibió hoy. */
+  recomendacionesDia: Record<string, ConteoDia>
+  /** Acciones programadas de los bots de Trabajos. */
+  botPlanesTrabajos: Record<string, PlanBot>
+  /** Versión de los datos sembrados de Trabajos (mock/seed/trabajos.ts). */
+  semillaTrabajos: number
 }
 
 export class AlmacenamientoLlenoError extends Error {}
@@ -204,7 +238,14 @@ function cargar(): DB {
       const db = JSON.parse(raw) as DB
       // Una pestaña con código viejo (recarga en caliente) puede haber guardado la versión sin las
       // colecciones nuevas: en ese caso se vuelve a sembrar.
-      if (db.version === DB_VERSION && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos)) return db
+      if (db.version === DB_VERSION && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos) && Array.isArray(db.oficios)) {
+        // V9: cada entrega de Trabajos agrega sus datos sembrados sin borrar los demás.
+        if ((db.semillaTrabajos ?? 0) < SEMILLA_TRABAJOS) {
+          sembrarTrabajos(db, tiempoSimulado(db))
+          guardar(db)
+        }
+        return db
+      }
       // V8: una base de la V7 se migra sin perder datos (quejas automáticas incluidas).
       if (db.version === 5 && Array.isArray(db.rutas) && Array.isArray(db.pedidos)) {
         const migrada = migrarDesdeV5(db)
@@ -226,6 +267,12 @@ function cargar(): DB {
       // Conductor de prueba con camión grande (Acarreo, Diseño 2), sin borrar lo demás.
       if (db.version === 8 && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos)) {
         const migrada = migrarDesdeV8(db)
+        guardar(migrada)
+        return migrada
+      }
+      // V9: colecciones de Trabajos y lista de oficios, sin borrar lo demás.
+      if (db.version === 9 && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos)) {
+        const migrada = migrarDesdeV9(db)
         guardar(migrada)
         return migrada
       }
@@ -280,10 +327,20 @@ export function migrarDesdeV7(db: DB): DB {
 
 /** Conductor de prueba con camión grande (Acarreo, Diseño 2). */
 export function migrarDesdeV8(db: DB): DB {
-  const t = db.reloj.baseSim + (Date.now() - db.reloj.baseReal) * db.reloj.velocidad
-  db.usuarios.push(...conductoresNuevos(db.usuarios, t))
+  db.usuarios.push(...conductoresNuevos(db.usuarios, tiempoSimulado(db)))
+  return migrarDesdeV9(db)
+}
+
+/** V9: colecciones de Trabajos (P12) y sus datos sembrados. */
+export function migrarDesdeV9(db: DB): DB {
+  sembrarTrabajos(db, tiempoSimulado(db))
   db.version = DB_VERSION
   return db
+}
+
+/** Hora del reloj simulado de una base que todavía no es la de la memoria (migraciones). */
+function tiempoSimulado(db: Pick<DB, 'reloj'>): number {
+  return db.reloj.baseSim + (Date.now() - db.reloj.baseReal) * db.reloj.velocidad
 }
 
 function guardar(db: DB): void {

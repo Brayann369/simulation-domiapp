@@ -10,6 +10,7 @@ import UiBadge from '@/design/UiBadge.vue'
 import UiAvatar from '@/design/UiAvatar.vue'
 import UiBottomSheet from '@/design/UiBottomSheet.vue'
 import ModeracionSim from './ModeracionSim.vue'
+import TrabajosSim from './TrabajosSim.vue'
 import { leer, reiniciar } from '@/mock/db'
 import { avanzar, fijarVelocidad, velocidad } from '@/mock/clock'
 import { escuchar } from '@/mock/bus'
@@ -309,6 +310,9 @@ const rechazosAqui = computed(() => (prestadorAqui.value ? rechazosDelDia(presta
 
     <!-- V8: Moderación -->
     <ModeracionSim />
+
+    <!-- V9: Trabajos -->
+    <TrabajosSim />
 
     <!-- Turnos y rodamiento -->
     <section class="tarjeta p-4">
