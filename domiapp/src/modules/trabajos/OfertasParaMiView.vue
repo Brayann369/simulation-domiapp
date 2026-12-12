@@ -13,6 +13,7 @@ import UiErrorReintentar from '@/design/UiErrorReintentar.vue'
 import UiListItem from '@/design/UiListItem.vue'
 import UiSkeleton from '@/design/UiSkeleton.vue'
 import { useDatos } from '@/composables/useDatos'
+import BotonMisTrabajos from './BotonMisTrabajos.vue'
 import TarjetaPublicacion from './TarjetaPublicacion.vue'
 import SilenciarOfertas from './SilenciarOfertas.vue'
 
@@ -26,6 +27,7 @@ const sinLeer = computed(() => (chats.value ?? []).reduce((s, c) => s + c.noLeid
 <template>
   <UiTopBar titulo="Trabajos">
     <template #derecha>
+      <BotonMisTrabajos />
       <RouterLink to="/trabajos/chats" class="relative flex size-11 items-center justify-center rounded-full text-stone-700 active:bg-stone-100" :aria-label="sinLeer ? `Mis chats, ${sinLeer} sin leer` : 'Mis chats'">
         <MessagesSquare class="size-6" aria-hidden="true" />
         <span v-if="sinLeer" class="absolute top-1 right-1 grid min-w-5 place-items-center rounded-full bg-peligro px-1 text-[10px] font-bold text-white" aria-hidden="true">{{ sinLeer }}</span>

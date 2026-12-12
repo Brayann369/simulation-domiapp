@@ -33,6 +33,7 @@ import { anotar, avisarUsuario, copia, escribir, estadoEfectivo, red, usuarioDeS
 import { visiblesEnOficio } from './busqueda'
 import { agregarMensaje, crearChat } from './chat'
 import { oficiosVisibles, perfilDe, vistaTrabajador } from './nucleo'
+import { calificacionComoContratante } from './acuerdos'
 
 const T = CONFIG.trabajos
 const DESCRIPCION = { minimo: 10, maximo: 500 }
@@ -89,6 +90,8 @@ function resumenDe(db: DB, p: Publicacion, u: Usuario): ResumenPublicacion {
     propia: esAutor(p, u.id),
     meInteresa: p.interesados.some((i) => i.trabajadorId === u.id),
     paraMi: esParaTrabajador(db, u, p),
+    // Decisión 25: la calificación como contratante solo la ven los trabajadores.
+    calificacionAutor: !esAutor(p, u.id) && perfilDe(db, u.id) ? calificacionComoContratante(db, p.autor) : undefined,
   }
 }
 
@@ -222,7 +225,24 @@ export function postular(db: DB, u: Usuario, p: Publicacion, mensaje: string, t:
   return { chatId: c.id }
 }
 
-// ---------- CU-83: vencer, avisar para renovar ----------
+// ---------- CU-83: cerrar, vencer, avisar para renovar ----------
+
+/**
+ * CU-83 y CU-82: cierra la publicación y les avisa a los interesados que no quedaron contratados.
+ * Devuelve a quiénes se les avisó.
+ */
+export function cerrarPublicacion(db: DB, p: Publicacion, motivo: 'ya_consegui' | 'contratado' | 'cupos_llenos', t: number): string[] {
+  p.estado = 'cerrada'
+  p.motivoCierre = motivo
+  const contratados = new Set(db.acuerdosTrabajo.filter((a) => a.publicacionId === p.id && cuentaEnPerfil(a)).map((a) => a.trabajadorId))
+  const oficio = nombreOficio(db, p.oficioId).toLowerCase()
+  const avisar = p.interesados.map((i) => i.trabajadorId).filter((id) => !contratados.has(id))
+  const titulo = motivo === 'cupos_llenos' ? 'Se llenaron los cupos' : 'Ya consiguieron a alguien'
+  for (const id of avisar) {
+    notificar(db, id, { tipo: 'trabajos', titulo, texto: `La publicación de ${oficio} en ${p.sector} se cerró. Gracias por tu interés.`, ir: { name: 'trabajos-publicacion', params: { id: p.id } } }, t)
+  }
+  return avisar
+}
 
 /** CU-83 1a y RN-59: vence las publicaciones y pregunta si quieren renovar. Devuelve a quién avisar. */
 export function avanzarPublicaciones(db: DB, t: number): Set<string> {
@@ -271,8 +291,10 @@ function vistaDe(db: DB, p: Publicacion, u: Usuario, t: number): VistaPublicacio
     vista.listaInteresados = p.interesados.flatMap((i): InteresadoVista[] => {
       const w = db.usuarios.find((x) => x.id === i.trabajadorId)
       const perfil = perfilDe(db, i.trabajadorId)
-      return w && perfil ? [{ trabajador: vistaTrabajador(db, w, perfil, t), mensaje: i.mensaje, en: i.en, chatId: i.chatId }] : []
+      const acuerdo = db.acuerdosTrabajo.filter((a) => a.chatId === i.chatId).sort((a, b) => b.propuestoEn - a.propuestoEn)[0]
+      return w && perfil ? [{ trabajador: vistaTrabajador(db, w, perfil, t), mensaje: i.mensaje, en: i.en, chatId: i.chatId, acuerdo: acuerdo?.estado }] : []
     })
+    if (p.tipo === 'empleo') vista.contratados = contratadosEn(db, p.id)
     vista.notificados = p.notificadosA.length
     vista.sinTrabajadores = p.estado === 'activa' && sinTrabajadores(db, p, t)
     vista.puedeAmpliar = p.estado === 'activa' && !p.ampliada && municipiosCercanosDe(p.municipioId).length > 0
@@ -397,16 +419,8 @@ export const publicacionesTrabajosMock: MetodosPublicaciones = {
     escribir((db) => {
       const { p } = propiaDeSesion(db, publicacionId)
       if (p.estado !== 'activa') throw new ApiError('no_permitido', 'Esta publicación ya está cerrada')
-      const t = ahora()
-      p.estado = 'cerrada'
-      p.motivoCierre = 'ya_consegui'
-      const contratados = new Set(db.acuerdosTrabajo.filter((a) => a.publicacionId === p.id && cuentaEnPerfil(a)).map((a) => a.trabajadorId))
-      const oficio = nombreOficio(db, p.oficioId).toLowerCase()
-      avisar = p.interesados.map((i) => i.trabajadorId).filter((id) => !contratados.has(id))
-      for (const id of avisar) {
-        notificar(db, id, { tipo: 'trabajos', titulo: 'Ya consiguieron a alguien', texto: `La publicación de ${oficio} en ${p.sector} se cerró. Gracias por tu interés.`, ir: { name: 'trabajos-publicacion', params: { id: p.id } } }, t)
-      }
-      anotar(db, 'sistema', `Publicación de ${oficio} cerrada: "Ya conseguí" (CU-83)`)
+      avisar = cerrarPublicacion(db, p, 'ya_consegui', ahora())
+      anotar(db, 'sistema', `Publicación de ${nombreOficio(db, p.oficioId).toLowerCase()} cerrada: "Ya conseguí" (CU-83)`)
     })
     avisar.forEach(avisarUsuario)
   },

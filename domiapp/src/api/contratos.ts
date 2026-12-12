@@ -26,6 +26,8 @@ import type {
   Paquete,
   PerfilTrabajador,
   MensajeTrabajo,
+  EstadoAcuerdo,
+  CalificacionTrabajador,
   CuandoPublicacion,
   EstadoPublicacion,
   MotivoCierrePublicacion,
@@ -987,7 +989,7 @@ export interface ResumenChatTrabajo {
   /** RN-52: cerrado = queda en el historial, de solo lectura. */
   abierto: boolean
   /** Entrega 4: el chat empezó con "Me interesa" en una publicación (CU-80). */
-  publicacion?: { id: string; oficio: string }
+  publicacion?: { id: string; oficio: string; tipo: TipoPublicacion }
 }
 
 export interface VistaChatTrabajo extends ResumenChatTrabajo {
@@ -996,6 +998,15 @@ export interface VistaChatTrabajo extends ResumenChatTrabajo {
   motivoCerrado?: string
   /** RN-51 (decisión 24): ya compartió su número en este chat. */
   compartiNumero: boolean
+  // --- Entrega 5 (CU-82, CU-84) ---
+  /** Los acuerdos del chat ("Contraté a"), del más viejo al más nuevo. */
+  acuerdos: VistaAcuerdo[]
+  /** Solo el contratante: puede tocar "Contraté a" ahora. */
+  puedeContratar?: boolean
+  /** Solo el contratante: por qué no puede contratar (sin valor = puede, o no aplica). */
+  noPuedeContratar?: string
+  /** Decisión 25: solo cuando quien mira es el trabajador. */
+  calificacionContratante?: ResumenContratante
 }
 
 /** CU-77 paso 3: texto, foto o nota de voz. */
@@ -1055,6 +1066,8 @@ export interface ResumenPublicacion {
   meInteresa: boolean
   /** Decisión 12: es de uno de sus oficios y de un municipio al que va. */
   paraMi: boolean
+  /** Decisión 25: cómo califican los trabajadores a quien publicó. Solo si quien mira es trabajador. */
+  calificacionAutor?: ResumenContratante
 }
 
 /** CU-81: un interesado, como lo ve quien publicó (RN-58). */
@@ -1063,6 +1076,8 @@ export interface InteresadoVista {
   mensaje: string
   en: number
   chatId: string
+  /** Entrega 5: estado del último "Contraté a" con este interesado, si lo hay. */
+  acuerdo?: EstadoAcuerdo
 }
 
 /** La publicación según quién la mira. */
@@ -1087,6 +1102,63 @@ export interface VistaPublicacion extends ResumenPublicacion {
   puedePostularse?: boolean
   /** El chat que abrió al decir "Me interesa". */
   miChatId?: string
+  // --- Entrega 5 ---
+  /** Solo quien publicó un empleo: cuántos cupos ya se llenaron. */
+  contratados?: number
+}
+
+// --- Entrega 5: acuerdo y calificación (CU-82, CU-84) ---
+
+/** Decisión 25: calificación como contratante, en porcentajes. Solo la ven los trabajadores. */
+export interface ResumenContratante {
+  total: number
+  pagoPct: number
+  tratoPct: number
+}
+
+/** CU-84 pasos 2 y 3: lo que el usuario le pone al trabajador. */
+export interface DatosCalificarTrabajador {
+  estrellas: number
+  etiquetas: string[]
+  resena?: string
+}
+
+/** CU-84 paso 4 y RN-61: lo que el trabajador le pone a quien lo contrató. */
+export interface DatosCalificarContratante {
+  pagoLoAcordado: boolean
+  respetoElTrato: boolean
+}
+
+/** CU-82: un "Contraté a", como lo ve cada una de las dos partes. */
+export interface VistaAcuerdo {
+  id: string
+  estado: EstadoAcuerdo
+  chatId: string
+  soyTrabajador: boolean
+  /** La otra parte. */
+  otro: { id: string; nombre: string; foto?: string; esNegocio: boolean }
+  /** Nombre del trabajador, para los textos del contratante. */
+  trabajador: string
+  publicacion?: { id: string; oficio: string; tipo: TipoPublicacion }
+  /** Oficio del trabajo (de la publicación o, si empezó en un perfil, sus oficios). */
+  oficio: string
+  propuestoEn: number
+  confirmadoEn?: number
+  terminadoEn?: number
+  /** Decisión 22: el sistema ya preguntó "¿Ya terminó?"; si nadie responde, se termina en esta fecha. */
+  terminaSoloEn?: number
+  /** RN-61: hasta cuándo se puede calificar. */
+  calificarHasta?: number
+  /** Puede calificar ahora (terminado, en plazo y todavía no lo hizo). */
+  puedoCalificar: boolean
+  /** Ya calificó a la otra parte. */
+  yaCalifique: boolean
+  /** La otra parte ya lo calificó (sin decir cómo, salvo `resenaRecibida`). */
+  meCalificaron: boolean
+  /** Solo el trabajador: la reseña que recibió, con su respuesta si ya respondió (CU-84 4a). */
+  resenaRecibida?: CalificacionTrabajador
+  /** Solo el trabajador: todavía puede responder la reseña. */
+  puedoResponder: boolean
 }
 
 /** CU-79 y RN-57: lo que ve el trabajador en "Ofertas para mí". */
@@ -1164,6 +1236,25 @@ export interface TrabajosApi {
   ampliarACercanos(publicacionId: string): Promise<{ notificados: number }>
   /** RN-57 */
   silenciarRecomendaciones(silenciar: boolean): Promise<void>
+
+  // --- Entrega 5: acuerdo y calificación (CU-82, CU-84) ---
+  /**
+   * CU-82 "Contraté a": queda propuesto hasta que el trabajador acepte. Errores: no_permitido (no es
+   * el contratante, chat cerrado, ya hay una propuesta pendiente, cupos llenos, ya lo contrató).
+   */
+  contratar(chatId: string): Promise<VistaAcuerdo>
+  /** CU-82 pasos 3 y 3a: el trabajador acepta (cuenta en su perfil, RN-60) o no. */
+  responderContratacion(acuerdoId: string, acepta: boolean): Promise<VistaAcuerdo>
+  /** CU-84 paso 1: cualquiera de los dos. También responde el "¿Ya terminó?" (decisión 22). */
+  marcarTerminado(acuerdoId: string): Promise<VistaAcuerdo>
+  /** CU-84 pasos 2 y 3 (RN-61). Errores: no_permitido (no terminado, plazo vencido, ya calificó), datos_invalidos. */
+  calificarTrabajador(acuerdoId: string, d: DatosCalificarTrabajador): Promise<VistaAcuerdo>
+  /** CU-84 paso 4 (RN-61, decisión 25). */
+  calificarUsuario(acuerdoId: string, d: DatosCalificarContratante): Promise<VistaAcuerdo>
+  /** CU-84 4a: el trabajador responde la reseña una sola vez. */
+  responderResena(acuerdoId: string, texto: string): Promise<VistaAcuerdo>
+  /** Los acuerdos de quien tiene la sesión, como contratante o como trabajador: primero los pendientes. */
+  misTrabajos(): Promise<VistaAcuerdo[]>
 }
 
 export interface Api {

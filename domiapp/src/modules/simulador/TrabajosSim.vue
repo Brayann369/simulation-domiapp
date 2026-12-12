@@ -78,7 +78,12 @@ const chatsHoy = computed(() => (version.value, leer().chatsTrabajo.filter((c) =
 // --- Entrega 4 (CU-78 a CU-83) ---
 const publicaciones = computed(() => (version.value, trabajosAdmin.publicacionesActivas()))
 const recomendaciones = computed(() => (version.value, trabajosAdmin.recomendacionesHoy().filter((r) => r.recibidas > 0 || r.silenciado)))
-const nadieSePostula = computed(() => (version.value, leer().config.bots.probPostularse === 0))
+const escenarioActivo = computed(() => {
+  void version.value
+  const b = leer().config.bots
+  return { nadie_se_postula: b.probPostularse === 0, trabajador_no_acepta: b.probAceptarContratacion === 0 } as Record<string, boolean>
+})
+const enNormal = computed(() => !Object.values(escenarioActivo.value).some(Boolean))
 const negocios = computed(() => (version.value, leer().negocios))
 const empleo = ref({ negocioId: 'n-03', oficioId: 'recolector', descripcion: 'Busco recolectores para la cosecha de mora en la finca', sector: CONFIG.trabajos.sectores.veredas[0]!, cupos: 2, horario: 'Lunes a viernes, 6 a. m. a 1 p. m.', pago: '$50.000 el día' })
 function publicarEmpleo() {
@@ -96,6 +101,11 @@ function publicarEmpleo() {
     toasts.mostrar(r.sinTrabajadores ? 'Nadie del oficio va a ese municipio' : `Se notificó a ${r.notificados} trabajador(es)`)
   }, 'El negocio publicó el empleo')
 }
+
+// --- Entrega 5 (CU-82, CU-84) ---
+const interesadosNegocios = computed(() => (version.value, trabajosAdmin.interesadosDeNegocios()))
+const enCurso = computed(() => (version.value, trabajosAdmin.acuerdosEnCurso()))
+const ESTADO_ACUERDO: Record<string, string> = { propuesto: 'Espera respuesta', rechazado: 'No aceptó', confirmado: 'Acordado', terminado: 'Terminado', cerrado: 'Cerrado' }
 
 const EJEMPLOS = ['pañete', 'cotero', 'señora del aseo', 'plomeo', 'Busco maestro para una habitación', 'empanadas']
 </script>
@@ -170,14 +180,34 @@ const EJEMPLOS = ['pañete', 'cotero', 'señora del aseo', 'plomeo', 'Busco maes
       <UiBadge :tono="r.recibidas >= r.maximo ? 'alerta' : 'info'">{{ r.recibidas }}/{{ r.maximo }}</UiBadge>
     </p>
 
-    <h3 class="mt-4 text-sm font-semibold">Postulaciones de los bots · CU-80</h3>
+    <h3 class="mt-4 text-sm font-semibold">Bots de Trabajos · CU-80, CU-82, CU-84</h3>
     <p class="mt-1 text-xs text-stone-500">
       Los trabajadores bot que reciben una publicación dicen «Me interesa» con probabilidad {{ Math.round((leer().config.bots.probPostularse ?? 0.6) * 100) }} % a los 30 s–4 min.
+      Aceptan un «Contraté a» a los 30 s–2 min, marcan terminado a las 1–3 h y califican a los 1–10 min. Quien publicó sin teléfono abierto contrata a los interesados reales.
     </p>
     <div class="mt-2 flex flex-wrap gap-2">
-      <UiButton v-for="e in ESCENARIOS_TRABAJOS" :key="e.id" tamano="sm" :variante="nadieSePostula ? 'primario' : 'secundario'" :title="e.ayuda" @click="intentar(() => admin.escenario(e.id), `Escenario: ${e.nombre}`)">{{ e.nombre }}</UiButton>
-      <UiButton tamano="sm" :variante="nadieSePostula ? 'secundario' : 'primario'" @click="intentar(() => admin.escenario('normal'), 'Escenario: Normal')">Normal</UiButton>
+      <UiButton v-for="e in ESCENARIOS_TRABAJOS" :key="e.id" tamano="sm" :variante="escenarioActivo[e.id] ? 'primario' : 'secundario'" :title="e.ayuda" @click="intentar(() => admin.escenario(e.id), `Escenario: ${e.nombre}`)">{{ e.nombre }}</UiButton>
+      <UiButton tamano="sm" :variante="enNormal ? 'primario' : 'secundario'" @click="intentar(() => admin.escenario('normal'), 'Escenario: Normal')">Normal</UiButton>
     </div>
+
+    <h3 class="mt-4 text-sm font-semibold">El negocio contrata · decisión 4</h3>
+    <p class="mt-1 text-xs text-stone-500">Interesados en los empleos de los negocios. El negocio bot contrata solo a los 1–5 min; aquí lo haces tú.</p>
+    <p v-if="!interesadosNegocios.length" class="mt-1 text-sm text-stone-500">Nadie se ha postulado a un empleo de un negocio.</p>
+    <div v-for="i in interesadosNegocios" :key="i.chatId" class="mt-1 flex items-center gap-2 text-sm">
+      <span class="min-w-0 flex-1">
+        <strong>{{ i.trabajador }}</strong> · {{ i.oficio }} <span class="text-xs text-stone-500">({{ i.negocio }})</span>
+        <UiBadge v-if="i.acuerdo" tono="info" class="ml-1">{{ ESTADO_ACUERDO[i.acuerdo] }}</UiBadge>
+      </span>
+      <UiButton tamano="sm" :deshabilitado="!!i.noPuede" :title="i.noPuede" @click="intentar(() => trabajosAdmin.contratarComoNegocio(i.chatId), 'El negocio tocó «Contraté a»')">Contratar a</UiButton>
+    </div>
+
+    <h3 class="mt-4 text-sm font-semibold">Acuerdos en curso · CU-82, CU-84</h3>
+    <p v-if="!enCurso.length" class="mt-1 text-sm text-stone-500">No hay acuerdos esperando algo.</p>
+    <p v-for="a in enCurso" :key="a.id" class="mt-1 text-sm">
+      {{ a.contratante }} → <strong>{{ a.trabajador }}</strong>
+      <UiBadge tono="info" class="ml-1">{{ ESTADO_ACUERDO[a.estado] }}</UiBadge>
+      <span class="text-xs text-stone-500"> · {{ a.calificaciones }}/2 calificaciones · desde {{ fechaHora(a.desde) }}</span>
+    </p>
 
     <h3 class="mt-4 text-sm font-semibold">Un negocio publica un empleo · decisión 4</h3>
     <div class="mt-2 grid grid-cols-2 gap-2 text-sm">

@@ -15,6 +15,7 @@ import { ahora } from '../../clock'
 import { notificar } from '../notificar'
 import { avisarUsuario, copia, escribir, estadoEfectivo, red, usuarioDeSesion } from '../util'
 import { oficiosVisibles, perfilDe } from './nucleo'
+import { acuerdosDeChat, calificacionComoContratante, razonNoContratar, vistaAcuerdo } from './acuerdos'
 
 const MAXIMO_TEXTO = 1000
 const AVISO_INICIO = 'Acuerden aquí el precio, la fecha y los detalles. DomiApp no cobra comisión ni interviene en el pago.'
@@ -69,6 +70,7 @@ function textoDe(m: MensajeTrabajo): string {
   if (m.tipo === 'foto') return m.texto ? `📷 ${m.texto}` : '📷 Foto'
   if (m.tipo === 'audio') return '🎤 Nota de voz'
   if (m.tipo === 'numero') return '📞 Compartió su número'
+  if (m.tipo === 'acuerdo') return `🤝 ${m.texto ?? 'Contraté a'}`
   return m.texto ?? ''
 }
 
@@ -92,12 +94,13 @@ function resumen(db: DB, c: ChatTrabajo, yo: string, t: number): ResumenChatTrab
 
 function publicacionDe(db: DB, c: ChatTrabajo): ResumenChatTrabajo['publicacion'] {
   const p = c.publicacionId ? db.publicaciones.find((x) => x.id === c.publicacionId) : undefined
-  return p && { id: p.id, oficio: db.oficios.find((o) => o.id === p.oficioId)?.nombre ?? 'Oficio' }
+  return p && { id: p.id, oficio: db.oficios.find((o) => o.id === p.oficioId)?.nombre ?? 'Oficio', tipo: p.tipo }
 }
 
 function motivoCerrado(db: DB, c: ChatTrabajo, t: number): string | undefined {
   if (estaAbierto(db, c, t)) return undefined
   if (c.cerradoPorReporte) return 'Este chat se cerró por un reporte.'
+  if (db.acuerdosTrabajo.some((a) => a.chatId === c.id && a.estado === 'cerrado')) return 'El trabajo terminó y se cerró la calificación: el chat quedó en tu historial.'
   if (c.publicacionId) return 'La publicación se cerró: el chat quedó en tu historial.'
   return `Pasaron ${CONFIG.trabajos.chatPerfilInactivoDias} días sin mensajes: el chat quedó en tu historial. Si quieres seguir, escríbele de nuevo desde su perfil.`
 }
@@ -218,6 +221,13 @@ export const chatTrabajosMock: MetodosChat = {
       mensajes: mensajesDe(db, chatId),
       motivoCerrado: motivoCerrado(db, c, t),
       compartiNumero: mensajesDe(db, chatId).some((m) => m.de === u.id && m.tipo === 'numero'),
+      acuerdos: acuerdosDeChat(db, c.id).map((a) => vistaAcuerdo(db, a, u.id, t)),
+    }
+    if (c.trabajadorId === u.id) {
+      vista.calificacionContratante = calificacionComoContratante(db, c.contratante)
+    } else {
+      vista.noPuedeContratar = razonNoContratar(db, c, t)
+      vista.puedeContratar = !vista.noPuedeContratar
     }
     return copia(vista)
   },

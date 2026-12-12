@@ -16,6 +16,7 @@ import {
   MessageCircle,
   RefreshCw,
   Send,
+  Truck,
   Users,
   Wallet,
 } from 'lucide-vue-next'
@@ -35,6 +36,7 @@ import { useToasts } from '@/stores/toasts'
 import { haceCuanto } from '@/domain/formato'
 import HojaMeInteresa from './HojaMeInteresa.vue'
 import ListaInteresados from './ListaInteresados.vue'
+import HojaDespuesDeContratar from './HojaDespuesDeContratar.vue'
 import { ESTADO_PUBLICACION, textoCuando, textoPresupuesto, textoVence } from './formulario'
 
 const route = useRoute()
@@ -58,6 +60,8 @@ const MOTIVO: Record<string, string> = {
 
 const hojaInteres = ref(false)
 const hojaCerrar = ref(false)
+const hojaDespues = ref(false)
+const contratado = computed(() => p.value?.listaInteresados?.find((i) => i.acuerdo && i.acuerdo !== 'propuesto' && i.acuerdo !== 'rechazado')?.trabajador.nombre ?? 'el trabajador')
 const accion = useAccion()
 
 async function renovar() {
@@ -140,11 +144,31 @@ function irAlChat(chatId: string) {
           <p class="text-xs text-stone-500">{{ p.autor.esNegocio ? 'Negocio · ' : '' }}Publicada {{ haceCuanto(p.creadaEn, ahora) }}</p>
         </div>
       </div>
+      <!-- Decisión 25: solo los trabajadores ven cómo califican a quien publicó -->
+      <p v-if="!p.propia && p.puedePostularse !== undefined" class="mt-2 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
+        <template v-if="p.calificacionAutor">
+          Según {{ p.calificacionAutor.total === 1 ? '1 trabajador' : `${p.calificacionAutor.total} trabajadores` }}:
+          <span class="font-semibold text-stone-800">{{ p.calificacionAutor.pagoPct }} %</span> pagó lo acordado ·
+          <span class="font-semibold text-stone-800">{{ p.calificacionAutor.tratoPct }} %</span> respetó el trato
+        </template>
+        <template v-else>Todavía ningún trabajador ha calificado a {{ p.autor.esNegocio ? 'este negocio' : 'esta persona' }}.</template>
+      </p>
     </article>
 
     <!-- ===== Quien publicó ===== -->
     <template v-if="p.propia">
       <p v-if="!activa && p.motivoCierre" class="rounded-2xl bg-stone-100 p-3 text-sm text-stone-700">{{ MOTIVO[p.motivoCierre] }}</p>
+      <button
+        v-if="p.motivoCierre === 'contratado' && sesion.cliente"
+        type="button"
+        class="-mt-2 flex min-h-11 items-center gap-2 self-start text-sm font-semibold text-marca-700"
+        @click="hojaDespues = true"
+      >
+        <Truck class="size-4" aria-hidden="true" />¿Necesitas un acarreo o materiales?
+      </button>
+      <p v-if="p.contratados !== undefined && p.empleo" class="flex items-center gap-2 text-sm text-stone-600">
+        <Users class="size-4 shrink-0 text-marca-600" aria-hidden="true" />Contrataste {{ p.contratados }} de {{ p.empleo.cupos === 1 ? '1 cupo' : `${p.empleo.cupos} cupos` }}
+      </p>
 
       <!-- CU-83 1a -->
       <section v-if="p.puedeRenovar" class="rounded-2xl bg-amber-50 p-4 text-amber-950">
@@ -205,6 +229,8 @@ function irAlChat(chatId: string) {
   </div>
 
   <HojaMeInteresa v-if="p" v-model="hojaInteres" :publicacion-id="p.id" :oficio="p.oficio.nombre" @enviado="irAlChat" />
+
+  <HojaDespuesDeContratar v-model="hojaDespues" :nombre="contratado" />
 
   <UiBottomSheet v-model="hojaCerrar" titulo="¿Ya conseguiste a alguien?">
     <p class="text-stone-600">La publicación se cierra y les avisamos a los interesados. Los chats quedan en tu historial.</p>

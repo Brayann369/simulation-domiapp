@@ -323,7 +323,21 @@ Entrega 4, publicar y postularse:
 
 Al publicar (y al ampliar), el servidor notifica a los trabajadores visibles del oficio que van al municipio (o a uno vecino si se amplió): primero los disponibles hoy, después los nuevos y después por puntaje, sin los que silenciaron ni los que ya recibieron 5 hoy, y máximo 15 por publicación (RN-57, decisión 11). Un proceso periódico vence las publicaciones (avisa a quien publicó y a los interesados) y pregunta si quieren renovar un día antes (2 h antes las de "para hoy"). `ResumenChatTrabajo.publicacion` dice de qué publicación es un chat. El negocio publica desde su panel (`/negocio/*`).
 
-Acuerdos y reportes llegan en las entregas 5 y 6 de la v9.
+Entrega 5, acuerdo y calificación:
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `contratar` | `POST /trabajos/chats/:id/acuerdos` | — (quien contrata, desde el chat) | `VistaAcuerdo` en estado `propuesto`; sale como tarjeta en el chat y le llega un aviso al trabajador | `no_permitido` (no es el contratante, chat cerrado, ya hay una propuesta pendiente en la puntual, cupos ya propuestos, ya lo contrató; el mensaje dice cuál) |
+| `responderContratacion` | `POST /trabajos/acuerdos/:id/respuesta` | `{ acepta }` (solo el trabajador) | `VistaAcuerdo`. Al aceptar queda `confirmado` y cuenta en su perfil (RN-60): la puntual se cierra con `contratado` y el empleo con `cupos_llenos` si se llenó; se avisa a los demás interesados. Si no acepta, la publicación sigue abierta | `no_permitido` (no es el trabajador, ya respondió) |
+| `marcarTerminado` | `POST /trabajos/acuerdos/:id/terminado` | — (cualquiera de los dos) | `VistaAcuerdo` en `terminado`; empiezan los 15 días para calificar | `no_permitido` (todavía propuesto, ya terminado) |
+| `calificarTrabajador` | `POST /trabajos/acuerdos/:id/calificacion-trabajador` | `{ estrellas (1 a 5), etiquetas (de config), resena? (hasta 300) }` | `VistaAcuerdo` (la reseña es pública en su perfil) | `no_permitido` (sin terminar, plazo vencido, ya calificó, no es quien contrató), `datos_invalidos` |
+| `calificarUsuario` | `POST /trabajos/acuerdos/:id/calificacion-contratante` | `{ pagoLoAcordado, respetoElTrato }` | `VistaAcuerdo`. Solo la ven los trabajadores, en porcentajes (decisión 25) | `no_permitido`, `datos_invalidos` |
+| `responderResena` | `POST /trabajos/acuerdos/:id/respuesta-resena` | `{ texto }` (1 a 300, solo el trabajador, una vez y sin plazo) | `VistaAcuerdo` | `no_permitido` (sin reseña, ya respondió), `datos_invalidos` |
+| `misTrabajos` | `GET /trabajos/acuerdos` | — | `VistaAcuerdo[]` como contratante o trabajador, primero los que esperan algo | — |
+
+Cuando los dos se califican el acuerdo pasa a `cerrado`. Un proceso periódico pregunta "¿Ya terminó?" a los 30 días de confirmado, lo marca terminado 7 días después si nadie responde (decisión 22) y cierra la calificación a los 15 días de terminado; el chat pasa entonces al historial (RN-52). `VistaChatTrabajo` trae `acuerdos`, `puedeContratar` y `noPuedeContratar` para quien contrata y `calificacionContratante` para el trabajador; `ResumenPublicacion.calificacionAutor` solo viene cuando quien mira tiene perfil de trabajador; `InteresadoVista.acuerdo` y `VistaPublicacion.contratados` son para quien publicó. El negocio contrata desde su panel.
+
+Los reportes llegan en la entrega 6 de la v9.
 
 ## `tiempoReal` y `reloj`
 

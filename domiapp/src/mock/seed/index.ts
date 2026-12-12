@@ -46,6 +46,7 @@ export const BOTS_NORMAL: ConfigBots = {
   probProgramado: 0.4,
   probPostularse: 0.6,
   demoraPostularseSeg: [30, 240],
+  probAceptarContratacion: 1,
 }
 
 /** Generador pseudoaleatorio determinístico (mulberry32) para que el seed sea siempre igual. */

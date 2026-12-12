@@ -36,7 +36,9 @@ const precio = computed(() => (props.p.tipo === 'empleo' ? props.p.empleo?.pago 
           <Users class="size-3.5" aria-hidden="true" />{{ p.interesados === 1 ? '1 interesado' : `${p.interesados} interesados` }}
         </span>
         <span v-else-if="p.meInteresa" class="flex items-center gap-0.5 font-semibold text-emerald-700"><CircleCheck class="size-3.5" aria-hidden="true" />Te postulaste</span>
-        <span v-else class="text-stone-500">{{ p.autor.nombre }}</span>
+        <span v-else class="text-stone-500">
+          {{ p.autor.nombre }}<template v-if="p.calificacionAutor"> · <span :title="`${p.calificacionAutor.pagoPct} % de los trabajadores dice que pagó lo acordado`">pagó {{ p.calificacionAutor.pagoPct }} %</span></template>
+        </span>
         <span v-if="p.propia && p.estado === 'activa'" class="text-stone-500">{{ textoVence(p.venceEn, ahora) }}</span>
       </p>
     </div>

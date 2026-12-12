@@ -21,6 +21,7 @@ export type EscenarioNucleo =
   | 'ruta_sin_minimo'
   // V9
   | 'nadie_se_postula'
+  | 'trabajador_no_acepta'
 
 export const ESCENARIOS_NUCLEO: { id: EscenarioNucleo; nombre: string; ayuda: string }[] = [
   { id: 'nadie_acepta', nombre: 'Nadie acepta', ayuda: 'Los bots rechazan: a los 5 min se pregunta otra ronda' },
@@ -42,6 +43,7 @@ export const ESCENARIOS_NEGOCIO: { id: EscenarioNucleo; nombre: string; ayuda: s
 /** V9: escenarios de Trabajos (sección Trabajos del simulador). */
 export const ESCENARIOS_TRABAJOS: { id: EscenarioNucleo; nombre: string; ayuda: string }[] = [
   { id: 'nadie_se_postula', nombre: 'Nadie se postula', ayuda: 'Los trabajadores bot reciben la recomendación pero no dicen "Me interesa"' },
+  { id: 'trabajador_no_acepta', nombre: 'Trabajador no acepta', ayuda: 'El trabajador bot responde "No" a cada "Contraté a" (CU-82 3a): la publicación sigue abierta' },
 ]
 import { ahora } from '../clock'
 import { emitir } from '../bus'
@@ -320,6 +322,7 @@ export const admin = {
       pago_no_aparece: { pagoNoAparece: true },
       ruta_sin_minimo: { rutaSinMinimo: true },
       nadie_se_postula: { probPostularse: 0 },
+      trabajador_no_acepta: { probAceptarContratacion: 0 },
     }
     escribir((db) => {
       db.config.bots = { ...BOTS_NORMAL, demoraAceptarSeg: [...BOTS_NORMAL.demoraAceptarSeg], ...cambios[nombre] }

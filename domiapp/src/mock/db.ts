@@ -80,6 +80,8 @@ export interface ConfigBots {
   probPostularse?: number
   /** Segundos (reloj simulado) que tarda un trabajador bot en decir "Me interesa". */
   demoraPostularseSeg?: [number, number]
+  /** Probabilidad (0 a 1) de que un trabajador bot acepte un "Contraté a" (0 = escenario "Trabajador no acepta"). */
+  probAceptarContratacion?: number
 }
 
 export { BOTS_NORMAL } from './seed'

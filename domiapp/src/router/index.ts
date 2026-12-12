@@ -67,6 +67,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/c/trabajos/publicar', name: 'c-publicar', component: () => import('@/modules/trabajos/PublicarView.vue'), meta: { rol: 'cliente' } },
   { path: '/c/trabajos/mis-publicaciones', name: 'c-mis-publicaciones', component: () => import('@/modules/trabajos/MisPublicacionesView.vue'), meta: { rol: 'cliente' } },
   { path: '/trabajos/publicacion/:id', name: 'trabajos-publicacion', component: () => import('@/modules/trabajos/PublicacionView.vue') },
+  // V9, entrega 5 (CU-82, CU-84)
+  { path: '/trabajos/acuerdos', name: 'trabajos-acuerdos', component: () => import('@/modules/trabajos/MisAcuerdosView.vue') },
 
   {
     path: '/p',

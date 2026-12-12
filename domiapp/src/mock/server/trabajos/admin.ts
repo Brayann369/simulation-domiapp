@@ -1,6 +1,7 @@
 // V9, Trabajos: lo que hace el administrador desde el simulador (no tiene app propia).
 // Entrega 2: selfies de los prestadores (RN-50, decisión 3) y registros asistidos (RN-64).
 // Entrega 4: el negocio publica un empleo (decisión 4) y las recomendaciones de hoy (RN-57).
+// Entrega 5: el negocio contrata a un interesado (decisión 4) y los acuerdos en curso (CU-82, CU-84).
 import type { DatosPublicacion, DatosRegistroAsistido } from '@/api/contratos'
 import { ApiError } from '@/api/errores'
 import { esPrestador } from '@/domain/types'
@@ -13,6 +14,7 @@ import { crearPublicacion } from './publicaciones'
 import { recibidasHoy } from '@/domain/rules/publicaciones'
 import { CONFIG } from '@/domain/config'
 import { agregarMensaje, chatAbiertoCon, crearChat } from './chat'
+import { contratarEnChat, razonNoContratar } from './acuerdos'
 
 export interface SelfiePendiente {
   usuarioId: string
@@ -146,6 +148,63 @@ export const trabajosAdmin = {
           silenciado: Boolean(p.silenciado),
         }))
         .sort((a, b) => b.recibidas - a.recibidas || a.nombre.localeCompare(b.nombre)),
+    )
+  },
+
+  /** Decisión 4: interesados en los empleos de los negocios, con lo que impide contratarlos. */
+  interesadosDeNegocios() {
+    const db = leer()
+    const t = ahora()
+    return copia(
+      db.publicaciones
+        .filter((p) => p.autor.tipo === 'negocio' && p.estado === 'activa')
+        .flatMap((p) =>
+          p.interesados.flatMap((i) => {
+            const c = db.chatsTrabajo.find((x) => x.id === i.chatId)
+            if (!c) return []
+            const ultimo = db.acuerdosTrabajo.filter((a) => a.chatId === c.id).sort((a, b) => b.propuestoEn - a.propuestoEn)[0]
+            return [
+              {
+                chatId: c.id,
+                negocio: db.negocios.find((n) => n.id === p.autor.id)?.nombre ?? p.autor.id,
+                oficio: db.oficios.find((o) => o.id === p.oficioId)?.nombre ?? p.oficioId,
+                trabajador: db.usuarios.find((u) => u.id === i.trabajadorId)?.nombre ?? i.trabajadorId,
+                acuerdo: ultimo?.estado,
+                noPuede: razonNoContratar(db, c, t),
+              },
+            ]
+          }),
+        ),
+    )
+  },
+
+  /** Decisión 4: "Contratar a" en nombre del negocio, que no tiene app. */
+  contratarComoNegocio(chatId: string) {
+    let trabajadorId = ''
+    escribir((db) => {
+      const c = db.chatsTrabajo.find((x) => x.id === chatId)
+      if (!c || c.contratante.tipo !== 'negocio') throw new ApiError('no_encontrado', 'Ese chat no es de un negocio')
+      trabajadorId = contratarEnChat(db, c, ahora()).trabajadorId
+    })
+    avisarUsuario(trabajadorId)
+  },
+
+  /** CU-82 y CU-84: acuerdos que todavía esperan algo (aceptar, terminar o calificar). */
+  acuerdosEnCurso() {
+    const db = leer()
+    const nombre = (tipo: 'usuario' | 'negocio', id: string) =>
+      tipo === 'negocio' ? (db.negocios.find((n) => n.id === id)?.nombre ?? id) : (db.usuarios.find((u) => u.id === id)?.nombre ?? id)
+    return copia(
+      db.acuerdosTrabajo
+        .filter((a) => a.estado === 'propuesto' || a.estado === 'confirmado' || a.estado === 'terminado')
+        .map((a) => ({
+          id: a.id,
+          estado: a.estado,
+          contratante: nombre(a.contratante.tipo, a.contratante.id),
+          trabajador: nombre('usuario', a.trabajadorId),
+          calificaciones: Number(Boolean(a.calificaciones.alTrabajador)) + Number(Boolean(a.calificaciones.alContratante)),
+          desde: a.terminadoEn ?? a.confirmadoEn ?? a.propuestoEn,
+        })),
     )
   },
 

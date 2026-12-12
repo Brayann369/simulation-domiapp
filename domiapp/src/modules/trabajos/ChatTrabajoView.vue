@@ -2,9 +2,11 @@
 // CU-77 Chatear sobre un trabajo: texto, fotos y notas de voz para acordar precio, fecha y detalles.
 // No es temporal como el del servicio (RN-52). El número solo se ve si cada uno lo comparte (RN-51,
 // decisión 24). Lo usan el contratante (app de clientes) y el trabajador (las dos apps).
+// Entrega 5: "Contraté a" (CU-82) y la tarjeta del acuerdo con terminar y calificar (CU-84). El
+// trabajador ve cómo califican a quien lo contrata (decisión 25).
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Camera, ChevronRight, Lock, Megaphone, Mic, Phone, SendHorizontal, Sparkles, Trash2, UserRound } from 'lucide-vue-next'
+import { Camera, ChevronRight, Handshake, Lock, Megaphone, Mic, Phone, SendHorizontal, Sparkles, Trash2, UserRound } from 'lucide-vue-next'
 import { api, ApiError, mensajeDe, type NuevoMensajeTrabajo } from '@/api'
 import type { MensajeTrabajo } from '@/domain/types'
 import UiTopBar from '@/design/UiTopBar.vue'
@@ -19,6 +21,9 @@ import { useToasts } from '@/stores/toasts'
 import { fotoDeEjemplo, tomarFoto } from '@/platform/camera'
 import { fecha, hora } from '@/domain/formato'
 import { useNotaDeVoz } from './useNotaDeVoz'
+import TarjetaAcuerdo from './TarjetaAcuerdo.vue'
+import HojaContratar from './HojaContratar.vue'
+import HojaDespuesDeContratar from './HojaDespuesDeContratar.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -120,6 +125,25 @@ function cambiaDia(i: number): boolean {
 }
 
 const volver = computed(() => (sesion.prestador ? '/trabajos/chats' : true))
+
+// ---------- Entrega 5: acuerdo ----------
+const hojaContratar = ref(false)
+const acuerdoDe = (m: MensajeTrabajo) => chat.value?.acuerdos.find((a) => a.id === m.acuerdoId)
+const tipoPublicacion = computed(() => chat.value?.publicacion?.tipo)
+
+// Al confirmarse un acuerdo, el cliente que contrató ve una sola vez "¿Necesitas algo más?".
+const hojaDespues = ref(false)
+const VISTO = 'domiapp:despues-contratar:'
+watch(
+  () => chat.value?.acuerdos.filter((a) => !a.soyTrabajador && a.estado === 'confirmado').map((a) => a.id) ?? [],
+  (ids) => {
+    if (!sesion.cliente) return
+    const nuevo = ids.find((x) => !localStorage.getItem(VISTO + x))
+    if (!nuevo) return
+    localStorage.setItem(VISTO + nuevo, '1')
+    hojaDespues.value = true
+  },
+)
 </script>
 
 <template>
@@ -160,12 +184,33 @@ const volver = computed(() => (sesion.prestador ? '/trabajos/chats' : true))
       {{ chat.soyTrabajador ? 'Te escribe por tu perfil de' : 'Trabajador' }}: <span class="font-semibold">{{ chat.oficios.join(', ') }}</span>
     </p>
 
+    <!-- Decisión 25: el trabajador ve cómo califican a quien lo contrata -->
+    <p v-if="chat.soyTrabajador" class="border-b border-stone-100 bg-white px-4 py-2 text-xs text-stone-500">
+      <template v-if="chat.calificacionContratante">
+        Como contratante: <span class="font-semibold text-stone-700">{{ chat.calificacionContratante.pagoPct }} %</span> pagó lo acordado ·
+        <span class="font-semibold text-stone-700">{{ chat.calificacionContratante.tratoPct }} %</span> respetó el trato ({{ chat.calificacionContratante.total === 1 ? '1 trabajo' : `${chat.calificacionContratante.total} trabajos` }})
+      </template>
+      <template v-else>Todavía nadie lo ha calificado como contratante.</template>
+    </p>
+
+    <!-- CU-82: "Contraté a" -->
+    <div v-if="chat.puedeContratar" class="flex items-center gap-3 border-b border-stone-100 bg-marca-50/60 px-4 py-2">
+      <p class="min-w-0 flex-1 text-sm text-stone-700">¿Ya acordaron el trabajo?</p>
+      <UiButton tamano="sm" @click="hojaContratar = true"><Handshake class="size-4" aria-hidden="true" />Contraté a {{ chat.otro.nombre.split(' ')[0] }}</UiButton>
+    </div>
+
     <main class="flex flex-col gap-2 px-3 pt-3" :class="chat.abierto ? 'pb-44' : 'pb-28'" aria-live="polite">
       <template v-for="(m, i) in chat.mensajes" :key="m.id">
         <p v-if="cambiaDia(i)" class="my-1 text-center text-xs font-medium text-stone-400">{{ fecha(m.en) }}</p>
 
         <!-- Sistema (RN-62) -->
         <p v-if="m.de === 'sistema'" class="mx-auto my-1 max-w-[90%] rounded-2xl bg-stone-200/70 px-3 py-2 text-center text-xs text-stone-600">{{ m.texto }}</p>
+
+        <!-- CU-82: tarjeta del acuerdo, con su estado actual -->
+        <div v-else-if="m.tipo === 'acuerdo' && acuerdoDe(m)" class="my-1">
+          <TarjetaAcuerdo :a="acuerdoDe(m)!" @cambio="cargar" />
+          <p class="mt-1 text-center text-[11px] text-stone-400">{{ m.de === yo ? 'Tocaste' : `${chat.otro.nombre} tocó` }} «{{ m.texto }}» · {{ hora(m.en) }}</p>
+        </div>
 
         <!-- RN-51: tarjeta con el número -->
         <div v-else-if="m.tipo === 'numero'" class="flex" :class="m.de === yo ? 'justify-end' : 'justify-start'">
@@ -275,6 +320,9 @@ const volver = computed(() => (sesion.prestador ? '/trabajos/chats' : true))
     <UiButton bloque class="mt-5" :cargando="enviando" @click="compartirNumero">Compartir mi número</UiButton>
     <UiButton bloque variante="fantasma" class="mt-2" @click="hojaNumero = false">Ahora no</UiButton>
   </UiBottomSheet>
+
+  <HojaContratar v-if="chat" v-model="hojaContratar" :chat-id="id" :nombre="chat.otro.nombre" :tipo="tipoPublicacion" @listo="cargar" />
+  <HojaDespuesDeContratar v-if="chat" v-model="hojaDespues" :nombre="chat.otro.nombre" />
 
   <UiBottomSheet v-model="hojaVerFoto" titulo="Foto">
     <img v-if="fotoAbierta?.foto" :src="fotoAbierta.foto" alt="Foto del chat" class="max-h-[70dvh] w-full rounded-2xl object-contain" />

@@ -4,7 +4,7 @@
 // "Así te ven" (CU-73 paso 4). Lo usan clientes, domiciliarios y conductores de carga.
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CircleAlert, CircleCheck, Eye, Hammer, Megaphone, MessagesSquare, Pencil, ShieldCheck, UserPlus } from 'lucide-vue-next'
+import { CircleAlert, CircleCheck, Eye, Hammer, Handshake, Megaphone, MessagesSquare, Pencil, ShieldCheck, UserPlus } from 'lucide-vue-next'
 import { api, type MiPerfilTrabajador } from '@/api'
 import UiTopBar from '@/design/UiTopBar.vue'
 import UiBadge from '@/design/UiBadge.vue'
@@ -149,6 +149,7 @@ watch(vista, () => window.scrollTo({ top: 0 }))
 
           <div class="tarjeta mt-4 divide-y divide-stone-100 overflow-hidden">
             <UiListItem :icono="Megaphone" titulo="Ofertas para mí" subtitulo="Publicaciones de tus oficios" :to="sesion.prestador ? '/p/trabajos' : '/c/trabajos?seccion=ofertas&para=mi'" />
+            <UiListItem :icono="Handshake" titulo="Mis trabajos" subtitulo="Los que te contrataron y tus calificaciones" to="/trabajos/acuerdos" />
             <!-- RN-57 -->
             <SilenciarOfertas :silenciado="!!perfil.perfil.silenciado" />
             <UiListItem :icono="MessagesSquare" titulo="Chats de Trabajos" :subtitulo="sinLeer ? (sinLeer === 1 ? '1 mensaje sin leer' : `${sinLeer} mensajes sin leer`) : 'Tus conversaciones de trabajo'" to="/trabajos/chats" />

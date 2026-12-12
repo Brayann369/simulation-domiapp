@@ -145,7 +145,7 @@ describe('CU-80 y CU-81 Me interesa', () => {
     expect(antes.listaInteresados).toBeUndefined()
     const { chatId } = await api.trabajos.meInteresa(id, '  Puedo ir mañana a mirar  ')
     const chat = await api.trabajos.chat(chatId)
-    expect(chat.publicacion).toEqual({ id, oficio: 'Albañil / maestro de obra' })
+    expect(chat.publicacion).toEqual({ id, oficio: 'Albañil / maestro de obra', tipo: 'puntual' })
     expect(chat.mensajes.filter((m) => m.tipo === 'texto').map((m) => m.texto)).toEqual(['Puedo ir mañana a mirar'])
     expect(await api.trabajos.publicacion(id)).toMatchObject({ puedePostularse: false, noPuedePostularse: 'Ya le dijiste que te interesa', miChatId: chatId })
     // Un solo aviso para quien publicó (no además el del mensaje).
