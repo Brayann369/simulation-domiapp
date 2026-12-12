@@ -180,8 +180,14 @@ async function rechazar() {
             <div v-if="esPago && oferta.pago" class="tarjeta flex items-center gap-3 p-3">
               <Wallet class="size-6 shrink-0 text-marca-600" aria-hidden="true" />
               <p class="min-w-0 flex-1 text-sm break-words">
-                <b class="text-base">{{ dinero(oferta.pago.valor) }} en {{ oferta.pago.donde }}</b><br />
-                {{ oferta.pago.que }} · recoges el dinero primero
+                <template v-if="oferta.pago.abierto">
+                  <b class="text-base">{{ oferta.pago.valor > 0 ? dinero(oferta.pago.valor) : 'Valor: lo acuerdan en persona' }}</b><br />
+                  {{ oferta.pago.que || 'Te manda la foto del recibo' }} · {{ oferta.pago.donde ? `en ${oferta.pago.donde}` : 'pagas donde te quede más cerca' }} · recoges el dinero primero
+                </template>
+                <template v-else>
+                  <b class="text-base">{{ dinero(oferta.pago.valor) }} en {{ oferta.pago.donde }}</b><br />
+                  {{ oferta.pago.que }} · recoges el dinero primero
+                </template>
               </p>
             </div>
             <TarjetaCarga v-if="oferta.carga" :carga="oferta.carga" />
@@ -281,7 +287,7 @@ async function rechazar() {
             </div>
 
             <p v-if="oferta.paga && !oferta.descripcion" class="tarjeta p-3 text-sm text-stone-600">El cliente no dijo qué se lleva. Pregúntale por el chat al aceptar.</p>
-            <p v-if="oferta.descripcion && !oferta.carga" class="tarjeta p-3 text-sm"><span class="text-stone-500">{{ oferta.tipo === 'personas' ? 'Detalle: ' : 'Qué se lleva: ' }}</span>{{ oferta.descripcion }}</p>
+            <p v-if="oferta.descripcion && !oferta.carga" class="tarjeta p-3 text-sm"><span class="text-stone-500">{{ oferta.tipo === 'personas' ? 'Detalle: ' : esPago ? 'Qué se paga: ' : 'Qué se lleva: ' }}</span>{{ oferta.descripcion }}</p>
 
             <p v-if="oferta.fueraDelPueblo" class="rounded-2xl bg-sky-50 p-3 text-sm text-sky-800">Rechazar no cuenta: es fuera del pueblo.</p>
             <p v-else-if="oferta.rechazoSumaRetardo" class="flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">

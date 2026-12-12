@@ -9,8 +9,11 @@ import UiBottomSheet from '@/design/UiBottomSheet.vue'
 import { dinero } from '@/domain/formato'
 import { CONFIG } from '@/domain/config'
 import { SI_NO_HAY } from '@/domain/rules/compras'
+import { nombreDelPago } from '@/domain/rules/pago'
+import { INFO_VEHICULO_CARGA } from '@/domain/rules/acarreo'
 import DetalleProducto from '@/modules/compartido/DetalleProducto.vue'
 import Reproductor from '@/modules/compartido/Reproductor.vue'
+import VerReferencia from '@/modules/compartido/VerReferencia.vue'
 import { TAMANO_CARGA, terminado, tipoPedidoDe } from './servicio'
 
 const props = defineProps<{ vista: VistaServicio }>()
@@ -25,6 +28,13 @@ const tope = computed(() => props.vista.compras?.tope ?? CONFIG.adelantoMaximo)
 const pasaTope = computed(() => props.vista.compras?.pasaTope ?? totalCompras.value > tope.value)
 const valorServicio = computed(() => s.value.tarifa ?? s.value.precioPropuesto ?? null)
 const renglonesListos = computed(() => (s.value.listaCompras ?? []).filter((i) => i.comprado || i.noHabia).length)
+
+// ---------- acarreo del Diseño 2 ----------
+const vehiculoCarga = computed(() => {
+  const v = s.value.carga?.vehiculo
+  if (!v) return null
+  return v === 'no_se' ? 'Que te aconsejen' : INFO_VEHICULO_CARGA[v].nombre
+})
 
 // ---------- pago ----------
 const pasosPago = computed(() => {
@@ -115,9 +125,10 @@ const hojaFoto = computed({
 
   <!-- Pago o consignación -->
   <section v-else-if="tipo === 'pago' && s.pago" class="tarjeta p-4" aria-labelledby="titulo-pago">
-    <h3 id="titulo-pago" class="font-bold">{{ s.pago.que }}</h3>
-    <p class="text-sm text-stone-500">{{ s.pago.donde }}</p>
-    <p class="mt-1 text-2xl font-extrabold">{{ dinero(s.pago.valor) }}</p>
+    <h3 id="titulo-pago" class="font-bold">{{ nombreDelPago(s.pago) }}</h3>
+    <p class="text-sm text-stone-500">{{ s.pago.donde || 'Donde le quede más cerca al domiciliario' }}</p>
+    <p class="mt-1 text-2xl font-extrabold">{{ s.pago.valor > 0 ? dinero(s.pago.valor) : 'Valor por acordar' }}</p>
+    <VerReferencia v-if="s.pago.referencia" :referencia="s.pago.referencia" titulo="El recibo" class="mt-2" />
     <ol class="mt-3 flex flex-col gap-2">
       <li v-for="(p, i) in pasosPago" :key="p.texto" class="flex items-center gap-3">
         <span
@@ -146,15 +157,19 @@ const hojaFoto = computed({
 
   <!-- Acarreo -->
   <section v-else-if="tipo === 'acarreo' && s.carga" class="tarjeta overflow-hidden" aria-labelledby="titulo-carga">
-    <button v-if="s.carga.foto" type="button" class="block w-full" aria-label="Ver la foto de la carga" @click="fotoAbierta = { src: s.carga.foto, titulo: 'Tu carga' }">
+    <button v-if="s.carga.foto && !s.carga.referencia" type="button" class="block w-full" aria-label="Ver la foto de la carga" @click="fotoAbierta = { src: s.carga.foto, titulo: 'Tu carga' }">
       <img :src="s.carga.foto" alt="" class="h-36 w-full object-cover" />
     </button>
     <div class="p-4">
       <div class="flex items-start justify-between gap-2">
-        <h3 id="titulo-carga" class="min-w-0 font-bold break-words">🚚 {{ s.carga.descripcion }}</h3>
-        <UiBadge tono="marca">{{ TAMANO_CARGA[s.carga.tamano].texto }}</UiBadge>
+        <h3 id="titulo-carga" class="min-w-0 font-bold break-words">🚚 {{ s.carga.descripcion || 'Tu carga' }}</h3>
+        <UiBadge v-if="s.carga.tamano" tono="marca">{{ TAMANO_CARGA[s.carga.tamano].texto }}</UiBadge>
+        <UiBadge v-else-if="vehiculoCarga" tono="marca">{{ vehiculoCarga }}</UiBadge>
       </div>
-      <p class="text-sm text-stone-600">{{ s.carga.cantidad }}</p>
+      <p v-if="s.carga.cantidad" class="text-sm text-stone-600">{{ s.carga.cantidad }}</p>
+      <!-- Acarreo del Diseño 2: foto, video y audio de la carga, y audio de las notas. -->
+      <VerReferencia v-if="s.carga.referencia" class="mt-3" :referencia="s.carga.referencia" titulo="Tu carga" />
+      <Reproductor v-if="s.carga.audioNotas" tipo="audio" :archivo="s.carga.audioNotas" etiqueta="Audio: notas" class="mt-3" />
       <p v-if="!final" class="mt-2 text-sm text-stone-500">Quién carga y descarga lo acuerdan por el chat.</p>
     </div>
   </section>

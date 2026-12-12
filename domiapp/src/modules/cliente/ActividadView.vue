@@ -12,6 +12,7 @@ import UiBadge from '@/design/UiBadge.vue'
 import UiButton from '@/design/UiButton.vue'
 import { useDatos } from '@/composables/useDatos'
 import { dinero, fechaHora } from '@/domain/formato'
+import { nombreDelPago, textoValor } from '@/domain/rules/pago'
 import { ESTADO_TEXTO, ESTADO_TONO, nombreDeVista, terminado } from './servicio'
 import type { EstadoServicio, TipoServicio } from '@/domain/types'
 import { CHIP, chipClase } from '@/modules/compartido/moderacion'
@@ -86,7 +87,7 @@ function valor(tarifa: number | null, propuesto?: number) {
 /** Línea corta de qué fue: la lista de compras, el pago o la carga. */
 function resumen(v: VistaServicio): string {
   const s = v.servicio
-  if (s.pago) return `${s.pago.que} · ${dinero(s.pago.valor)}`
+  if (s.pago) return `${nombreDelPago(s.pago)} · ${textoValor(s.pago)}`
   if (s.carga) return s.carga.descripcion
   if (s.listaCompras?.length) return `${s.listaCompras.length} ${s.listaCompras.length === 1 ? 'producto' : 'productos'}`
   if (s.paraNino && s.recibe) return `Recibe ${s.recibe.nombre}`

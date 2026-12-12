@@ -38,6 +38,7 @@ import type { Punto } from '@/domain/types'
 import { dinero, hora } from '@/domain/formato'
 import { CONFIG } from '@/domain/config'
 import { NOMBRE_FORMA_PAGO_PEDIDO } from '@/domain/rules/pedidos'
+import { avisoOtroVehiculo } from '@/domain/rules/acarreo'
 import { avisoOtraMoto, lugarIncierto, NOMBRE_MOTO, tarifaBaseDelServicio, textoViajero } from '@/domain/rules/llevarme'
 import CalificarSheet from '@/modules/compartido/CalificarSheet.vue'
 import VerReferencia from '@/modules/compartido/VerReferencia.vue'
@@ -426,6 +427,8 @@ const motivoCancelado = computed(() => {
 const FORMA_PAGO = computed(() => ({ efectivo: 'Efectivo', transferencia: `Transferencia al ${quien.value}`, directo: 'Efectivo o transferencia' }))
 /** "Llevarme": le tocó una moto distinta de la que prefería. */
 const avisoMoto = computed(() => (s.value?.moto && v.value?.prestador ? avisoOtraMoto(s.value.moto, v.value.prestador.vehiculo) : null))
+/** Acarreo del Diseño 2: no había el vehículo que pidió. */
+const avisoVehiculo = computed(() => (s.value?.carga?.vehiculo && v.value?.prestador ? avisoOtroVehiculo(s.value.carga.vehiculo, v.value.prestador.vehiculo.tipo) : null))
 const formaPagoTexto = computed(() => {
   const f = pedido.value?.formaPago
   if (f) return NOMBRE_FORMA_PAGO_PEDIDO[f].titulo
@@ -673,6 +676,7 @@ function volver() {
 
         <TarjetaPrestador v-if="v.prestador" :prestador="v.prestador" :ahora="ahora" />
         <p v-if="avisoMoto" class="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">{{ avisoMoto }}</p>
+        <p v-if="avisoVehiculo" class="rounded-2xl bg-amber-50 p-3 text-sm text-amber-800">{{ avisoVehiculo }}</p>
 
         <div class="grid grid-cols-2 gap-2">
           <UiButton variante="secundario" tamano="md" :deshabilitado="!v.puede.chatear && !v.chatVisible" @click="router.push(`/servicio/${id}/chat`)">

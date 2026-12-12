@@ -64,7 +64,7 @@ export const CONFIG = {
    */
   ruta: {
     factorCalles: 1.3,
-    velocidadKmH: { moto: 25, carro: 22, motocarro: 18, camioneta: 20, camion: 15, motocarro_carga: 15 },
+    velocidadKmH: { moto: 25, carro: 22, motocarro: 18, camioneta: 20, camion: 15, motocarro_carga: 15, camion_grande: 13 },
     duracionMinimaMs: MIN,
     /** El prestador puede marcar "Llegué" si le falta menos de esto (el GPS simulado no es exacto). */
     llegadaAnticipadaMs: MIN,
@@ -84,6 +84,8 @@ export const CONFIG = {
   responsableCalificacionMinima: 4.5,
   /** CU-47: cuántos responsables se le muestran al cliente para elegir. */
   responsablesEnLista: 5,
+  /** Comentarios que se ven en el perfil del responsable (Diseño 2 de pago). */
+  comentariosEnPerfil: 4,
   /** CU-43: renglones máximos de la lista de compras (supuesto del prototipo). */
   maximoRenglonesCompra: 40,
   /** Diseños 2 y 3: las fotos de la demo viven en localStorage. */
@@ -191,11 +193,12 @@ export const NOMBRE_VEHICULO: Record<string, string> = {
   camioneta: 'Camioneta',
   camion: 'Camión pequeño',
   motocarro_carga: 'Motocarro de carga',
+  camion_grande: 'Camión grande',
 }
 
 export const VEHICULOS_POR_TIPO = {
   domiciliario: ['moto', 'carro', 'motocarro'],
-  conductor_carga: ['camioneta', 'camion', 'motocarro_carga'],
+  conductor_carga: ['camioneta', 'camion', 'motocarro_carga', 'camion_grande'],
 } as const
 
 export const NOMBRE_DOCUMENTO: Record<string, string> = {

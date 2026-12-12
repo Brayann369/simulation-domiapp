@@ -18,11 +18,12 @@ import type {
   Usuario,
 } from '@/domain/types'
 import { esPrestador } from '@/domain/types'
-import { crearSeed, ponerPortes, sembrarModeracion } from './seed'
+import { conductoresNuevos, crearSeed, ponerPortes, sembrarModeracion } from './seed'
+import { ponerRetratos } from './seed/retratos'
 import { vaciarArchivos } from '@/platform/archivos'
 import { emitir, escuchar } from './bus'
 
-export const DB_VERSION = 7
+export const DB_VERSION = 9
 const CLAVE = 'domiapp:db'
 /** Fuera de la base a propósito: el latido no debe disparar el aviso de "cambio" a las pestañas. */
 export const CLAVE_PRESENCIA = 'domiapp:presencia'
@@ -216,6 +217,18 @@ function cargar(): DB {
         guardar(migrada)
         return migrada
       }
+      // Retratos de los domiciliarios de prueba, sin borrar lo demás.
+      if (db.version === 7 && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos)) {
+        const migrada = migrarDesdeV7(db)
+        guardar(migrada)
+        return migrada
+      }
+      // Conductor de prueba con camión grande (Acarreo, Diseño 2), sin borrar lo demás.
+      if (db.version === 8 && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos)) {
+        const migrada = migrarDesdeV8(db)
+        guardar(migrada)
+        return migrada
+      }
     } catch {
       // datos dañados: se vuelve a sembrar
     }
@@ -256,6 +269,19 @@ export function migrarDesdeV5(vieja: DB): DB {
 /** Tipo de moto de los domiciliarios de prueba. */
 export function migrarDesdeV6(db: DB): DB {
   ponerPortes(db.usuarios.filter(esPrestador))
+  return migrarDesdeV7(db)
+}
+
+/** Retratos dibujados de los domiciliarios de prueba que no tienen foto. */
+export function migrarDesdeV7(db: DB): DB {
+  ponerRetratos(db.usuarios.filter(esPrestador))
+  return migrarDesdeV8(db)
+}
+
+/** Conductor de prueba con camión grande (Acarreo, Diseño 2). */
+export function migrarDesdeV8(db: DB): DB {
+  const t = db.reloj.baseSim + (Date.now() - db.reloj.baseReal) * db.reloj.velocidad
+  db.usuarios.push(...conductoresNuevos(db.usuarios, t))
   db.version = DB_VERSION
   return db
 }

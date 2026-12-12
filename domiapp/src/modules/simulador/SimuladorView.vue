@@ -21,6 +21,7 @@ import { esReal } from '@/mock/presencia'
 import { esFinal } from '@/domain/rules/estados'
 import { CONFIG, DOCUMENTOS_PRESTADOR, NOMBRE_DOCUMENTO, TIEMPO } from '@/domain/config'
 import { dinero, fechaHora, hora } from '@/domain/formato'
+import { nombreDelPago, textoValor } from '@/domain/rules/pago'
 import { esCliente, esPrestador, type TipoDocumento } from '@/domain/types'
 import { claveDia, periodoGratis } from '@/domain/rules/rodamiento'
 import { rechazosDelDia } from '@/domain/rules/retardos'
@@ -386,7 +387,7 @@ const rechazosAqui = computed(() => (prestadorAqui.value ? rechazosDelDia(presta
           <span v-if="totalComprado(s) > CONFIG.adelantoMaximo" class="font-semibold text-amber-700">· pasa el tope{{ s.transferenciaAcordada ? ' (transferencia acordada)' : '' }}</span>
           <span v-if="s.comprobante"> · factura {{ dinero(s.comprobante.total) }}</span>
         </p>
-        <p v-if="s.pago" class="text-xs text-stone-500">Pago: {{ s.pago.que }} en {{ s.pago.donde }} · {{ dinero(s.pago.valor) }}{{ s.comprobante ? ' · recibo subido, de regreso' : '' }}</p>
+        <p v-if="s.pago" class="text-xs text-stone-500">Pago: {{ nombreDelPago(s.pago) }} en {{ s.pago.donde || 'donde le quede cerca' }} · {{ textoValor(s.pago) }}{{ s.comprobante ? ' · recibo subido, de regreso' : '' }}</p>
         <p v-if="s.carga" class="text-xs text-stone-500">Carga: {{ s.carga.descripcion }} · {{ s.carga.cantidad }} · {{ s.carga.tamano }}</p>
         <p v-if="s.devolucion" class="font-semibold text-amber-700">Devolviendo al niño a quien lo envió</p>
         <p v-if="s.tipo === 'pedido' && s.negocioId" class="text-xs text-stone-500">

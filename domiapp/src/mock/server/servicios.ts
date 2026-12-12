@@ -192,6 +192,13 @@ export const serviciosMock: ServiciosApi = {
     return N.responsablesDisponibles(db, origen, u.id, ahora())
   },
 
+  async perfilResponsable(prestadorId) {
+    await red('lectura')
+    const db = leer()
+    soloCliente(usuarioDeSesion(db))
+    return N.perfilResponsable(db, prestadorId, ahora())
+  },
+
   elegirResponsable: (id, prestadorId) =>
     operar(id, (db, u, s, t) => {
       N.elegirResponsable(db, s, u.id, prestadorId, t)
@@ -229,6 +236,8 @@ export const serviciosMock: ServiciosApi = {
       N.devolverNino(db, s, u.id, t)
       return N.vista(db, s, 'prestador', t)
     }),
+
+  retirarse: (id) => operar(id, (db, u, s, t) => N.retirarse(db, s, u.id, t)),
 
   // --- V7 ---
   /** Programados que el prestador ya aceptó y aún no salen (CU-40, CU-71), por hora de salida. */

@@ -2,6 +2,7 @@
 import type { Id, PorteMoto, Prestador, Punto, Servicio, TipoPrestador } from '@/domain/types'
 import { distanciaM } from './geo'
 import { esResponsable } from './tipos'
+import { ajusteVehiculo } from './acarreo'
 
 export interface OpcionesAsignacion {
   ahora: number
@@ -40,9 +41,10 @@ function ajusteMoto(p: Prestador, moto?: PorteMoto): number {
 /**
  * Candidatos en el orden en que se les ofrece el servicio: el más cercano al origen primero
  * (RN-11) y, al final, los que esperan para volver a la fila (RN-42: se les ofrece solo si no
- * hay nadie más). Si el cliente prefiere un tipo de moto, esas van antes que las más cercanas.
+ * hay nadie más). Si el cliente prefiere un tipo de moto, esas van antes que las más cercanas; en el acarreo
+ * del Diseño 2, el vehículo pedido va primero, luego los más grandes y al final los más pequeños.
  */
-export function ordenarCandidatos(servicio: Pick<Servicio, 'tipo' | 'origen' | 'moto'>, prestadores: readonly Prestador[], o: OpcionesAsignacion): Prestador[] {
+export function ordenarCandidatos(servicio: Pick<Servicio, 'tipo' | 'origen' | 'moto'> & { carga?: Pick<NonNullable<Servicio['carga']>, 'vehiculo'> }, prestadores: readonly Prestador[], o: OpcionesAsignacion): Prestador[] {
   const rol = rolPara(servicio)
   const origen = servicio.origen.punto
   return prestadores
@@ -56,7 +58,7 @@ export function ordenarCandidatos(servicio: Pick<Servicio, 'tipo' | 'origen' | '
         !o.bloqueados.includes(p.id) &&
         !o.descartados.includes(p.id),
     )
-    .map((p) => ({ p, d: distanciaM(p.ubicacion, origen), espera: esperandoFila(p, o.ahora), moto: ajusteMoto(p, servicio.moto) }))
+    .map((p) => ({ p, d: distanciaM(p.ubicacion, origen), espera: esperandoFila(p, o.ahora), moto: ajusteMoto(p, servicio.moto) + (servicio.carga?.vehiculo ? ajusteVehiculo(p.vehiculo.tipo, servicio.carga.vehiculo) : 0) }))
     .sort((a, b) => Number(a.espera) - Number(b.espera) || a.moto - b.moto || a.d - b.d || a.p.id.localeCompare(b.p.id))
     .map((x) => x.p)
 }

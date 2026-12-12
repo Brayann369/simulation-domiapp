@@ -142,6 +142,8 @@ export type TipoVehiculo =
   | 'camioneta'
   | 'camion'
   | 'motocarro_carga'
+  /** Acarreo, Diseño 2: camión sencillo, más grande que la turbo. */
+  | 'camion_grande'
 
 /** Altura de la moto: hay quien no alcanza a subirse a una alta y quien necesita más espacio. */
 export type PorteMoto = 'grande' | 'bajita'
@@ -484,14 +486,32 @@ export interface PagoEncargado {
   /** Dónde (p. ej. "Efecty del parque"). */
   donde: string
   valor: number
+  /** Diseño 2: `donde` y `valor` pueden ir vacíos ('' y 0) y el pago puede traer foto, audio o datos. */
+  abierto?: true
+  /** Foto o audio del recibo, o datos de la cuenta. Solo los ve quien acepta. */
+  referencia?: Referencia
 }
+
+/** Acarreo, Diseño 2: el vehículo que pide el cliente, del más pequeño al más grande. */
+export type VehiculoCarga = 'motocarro_carga' | 'camioneta' | 'camion' | 'camion_grande'
 
 /** CU-48 */
 export interface CargaAcarreo {
+  /** Qué es. En el Diseño 2 puede ir vacío si hay foto, video o audio en `referencia`. */
   descripcion: string
-  cantidad: string
-  tamano: 'pequeno' | 'mediano' | 'grande'
+  /** Diseño 1. */
+  cantidad?: string
+  /** Diseño 1. */
+  tamano?: 'pequeno' | 'mediano' | 'grande'
+  /** Diseño 1; en el Diseño 2, la foto de `referencia` si la hay (para la oferta). */
   foto?: string
+  // --- Diseño 2: si llega `vehiculo`, el resumen se publica en el chat y el conductor puede retirarse sin castigo ---
+  /** 'no_se': que el conductor le aconseje; la oferta va a cualquiera. */
+  vehiculo?: VehiculoCarga | 'no_se'
+  /** Qué es, explicado con texto, foto, video o audio. */
+  referencia?: Referencia
+  /** Notas adicionales en audio (las de texto van en `notas` del servicio). */
+  audioNotas?: ArchivoGuardado
 }
 
 /** CU-64 / RN-37 */

@@ -38,7 +38,7 @@ No borres diseños sin que lo pidan: compararlos es el propósito.
 - Los botones y los clones solo existen en desarrollo. La versión compilada muestra siempre el Diseño 1.
 
 El código está en `src/disenos/registro.ts` y `src/disenos/BotonDisenos.vue`; el del color, en `color.ts` y `BotonColor.vue`. El ejemplo más completo es
-`src/disenos/c-pedir.llevarme/`; el más reciente, `src/disenos/c-pedir.compras/`.
+`src/disenos/c-pedir.llevarme/`; el más reciente, `src/disenos/c-pedir.acarreo/`.
 
 Las piezas que sirven para varios servicios están en `src/disenos/comun/`: elegir dirección con advertencia, referencia y
 atajos (`Direccion2`, `Direccion3`) y fotos y audios (`Referencia2`, `Referencia3`). Empieza por ahí.
@@ -117,7 +117,7 @@ falta. Sin nombres de archivos ni términos técnicos, salvo que los pidan.
 
 ## Criterios ya decididos
 
-Salieron del trabajo en "Llevarme", "Recoger un paquete" y "Mandado de compras". Sirven como punto de partida para las demás pantallas:
+Salieron del trabajo en "Llevarme", "Recoger un paquete", "Mandado de compras" y "Acarreo". Sirven como punto de partida para las demás pantallas:
 
 - **Pedir lo mínimo.** Lo que no sea indispensable es opcional y deja continuar. El destino es opcional solo
   si viaja una persona: muchas veces ya sabe para dónde va. Un paquete sí lo necesita.
@@ -136,6 +136,11 @@ Salieron del trabajo en "Llevarme", "Recoger un paquete" y "Mandado de compras".
 - **Nada sube el precio sin avisar.** Si algo suma, se dice cuánto y por qué apenas pasa.
 - **Cada foto y audio va junto a lo que explica**, no suelto en el chat.
 - **Respuestas rápidas** para lo que se pueda tocar en vez de escribir.
+- **Pedir lo mínimo también en plata:** si el valor o el lugar se pueden acordar en persona, son opcionales. Sin lugar, va la
+  tarifa base y el domiciliario elige.
+- **Antes de confiar, conocer:** cuando el cliente elige a alguien, que pueda ver su foto, estrellas y comentarios.
+- **Quien presta el servicio decide después de hablar:** si el precio se acuerda en el chat, puede retirarse sin castigo
+  mientras lo acuerdan, y se busca a otro.
 - **Textos cortos y cotidianos**, como se habla en Barbosa.
 
 Cuando una corrección nueva deje un criterio que sirva para otras pantallas, agrégalo a esta lista.

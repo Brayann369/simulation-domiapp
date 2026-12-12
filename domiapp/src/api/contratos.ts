@@ -2,6 +2,8 @@
 // mock/server y mañana una implementación HTTP con las mismas firmas.
 import type {
   ArchivoGuardado,
+  CargaAcarreo,
+  VehiculoCarga,
   PreferenciasCompra,
   EntregaRuta,
   EstadoRuta,
@@ -23,6 +25,7 @@ import type {
   Paquete,
   PorteMoto,
   Recorrido,
+  Referencia,
   Servicio,
   SubtipoMandado,
   TipoServicio,
@@ -244,10 +247,10 @@ export interface SolicitudServicio {
   /** `lugar`, `foto` y `audio` solo se leen si llega `preferenciasCompra`; entonces `texto` puede ir vacío. */
   listaCompras?: { texto: string; cantidad?: string; lugar?: string; foto?: string; audio?: ArchivoGuardado }[]
   lugares?: string[]
-  /** CU-45 */
-  pago?: { que: string; donde: string; valor: number }
-  /** CU-48 */
-  carga?: { descripcion: string; cantidad: string; tamano: 'pequeno' | 'mediano' | 'grande'; foto?: string }
+  /** CU-45. Con `abierto` (Diseño 2): `que` puede ir vacío si hay `referencia`, `donde` vacío y `valor` 0 (lo acuerdan en persona). */
+  pago?: { que: string; donde: string; valor: number; abierto?: true; referencia?: Referencia }
+  /** CU-48. Con `vehiculo` (Diseño 2): sin `cantidad` ni `tamano`, `descripcion` puede ir vacía si hay `referencia`. */
+  carga?: CargaAcarreo
   // --- V7 ---
   /** CU-40: pedido de un negocio (origen = negocio, destino = cliente). */
   pedido?: { negocio: string; formaPago: FormaPagoPedido; productos: number; cobrarAlEntregar: number }
@@ -288,6 +291,8 @@ export interface Cotizacion {
   tarifaBase?: boolean
   /** "Llevarme": motos de cada tipo disponibles ahora (informativo). */
   motos?: Record<PorteMoto, number>
+  /** Acarreo del Diseño 2: conductores activos con cada vehículo (informativo). */
+  vehiculosCarga?: Record<VehiculoCarga, number>
 }
 
 /** Lo que el cliente ve del prestador asignado (CU-17 paso 7). Sin celular (RN-22). */
@@ -373,6 +378,8 @@ export interface VistaServicio {
     fotoEntrega: boolean
     /** Prestador: nadie recibió al niño tras 3 min → devolverlo a quien lo envió (CU-34 1a). */
     devolverNino: boolean
+    /** Conductor: acarreo del Diseño 2 mientras acuerdan el precio; se retira sin rechazo ni queja. */
+    retirarse?: boolean
   }
   /**
    * Etapa del código para el prestador: 'recogida' | 'entrega' | null. En personas no hay código de
@@ -422,6 +429,22 @@ export interface ResponsableDisponible extends PrestadorPublico {
   distanciaM: number
 }
 
+/** Perfil que ve el cliente antes de elegir responsable (Diseño 2 de pago). Sin placa ni datos de los clientes. */
+export interface PerfilResponsable {
+  id: string
+  nombre: string
+  foto?: string
+  calificacion: number
+  totalCalificaciones: number
+  totalServicios: number
+  desde: number
+  vehiculo: { tipo: string; marca: string; color: string; porte?: PorteMoto }
+  /** Promedio de cada aspecto, de 1 a 5. */
+  aspectos: { atencion: number; recorrido: number; presentacion: number }
+  /** Los más recientes primero, sin el nombre de quien comentó. */
+  comentarios: { estrellas: number; texto: string; en: number }[]
+}
+
 /** CU-21: oferta que le llega al prestador. */
 export interface OfertaServicio {
   servicioId: string
@@ -449,8 +472,10 @@ export interface OfertaServicio {
   elegido?: boolean
   /** Compras: número de renglones; pago: valor a pagar; acarreo: la carga. */
   listaCompras?: number
-  pago?: { que: string; donde: string; valor: number }
-  carga?: { descripcion: string; cantidad: string; tamano: 'pequeno' | 'mediano' | 'grande'; foto?: string }
+  /** Sin la referencia del pago: la ve quien acepta. */
+  pago?: { que: string; donde: string; valor: number; abierto?: true }
+  /** Sin la referencia ni el audio de las notas: los ve quien acepta. */
+  carga?: Omit<CargaAcarreo, 'referencia' | 'audioNotas'>
   // --- V7 ---
   /** CU-40: pedido de un negocio (origen = negocio, destino = cliente). */
   pedido?: { negocio: string; formaPago: FormaPagoPedido; productos: number; cobrarAlEntregar: number }
@@ -530,6 +555,8 @@ export interface ServiciosApi {
    * mejor calificados primero (máximo 5). Lista vacía = no deja continuar (1a).
    */
   responsablesDisponibles(origen: Punto): Promise<ResponsableDisponible[]>
+  /** Perfil de un responsable en turno, para decidir a quién elegir. Error no_encontrado si ya no está. */
+  perfilResponsable(prestadorId: string): Promise<PerfilResponsable>
   /** CU-47 3a: el cliente elige otro responsable para su servicio. */
   elegirResponsable(id: string, prestadorId: string): Promise<VistaServicio>
   /** CU-64 / RN-37: alerta al administrador y al contacto de confianza con la ubicación. */
@@ -544,6 +571,8 @@ export interface ServiciosApi {
   subirFotoEntrega(id: string, foto: string): Promise<VistaServicio>
   /** CU-34 1a: tras la espera de 3 min sin nadie que reciba, vuelve al origen con el niño. */
   devolverNino(id: string): Promise<VistaServicio>
+  /** Acarreo del Diseño 2: después de hablar con el cliente, el conductor no lo toma. Sin castigo; se busca otro. */
+  retirarse(id: string): Promise<void>
 
   // --- V7 ---
   /** Prestador: servicios programados que ya aceptó y aún no salen (CU-40, CU-71), por hora. */

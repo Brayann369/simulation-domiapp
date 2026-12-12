@@ -4,6 +4,7 @@
 import { computed } from 'vue'
 import { Check } from 'lucide-vue-next'
 import { dinero } from '@/domain/formato'
+import { nombreDelPago, textoValor } from '@/domain/rules/pago'
 import type { PagoEncargado } from '@/domain/types'
 
 const props = defineProps<{
@@ -15,8 +16,11 @@ const props = defineProps<{
 }>()
 
 const pasos = computed(() => [
-  { titulo: `Recoge el dinero (${dinero(props.pago.valor)}) con el cliente`, detalle: 'Valida el código de recogida' },
-  { titulo: `Ve a ${props.pago.donde} y paga`, detalle: props.pago.que },
+  {
+    titulo: props.pago.valor > 0 ? `Recoge el dinero (${dinero(props.pago.valor)}) con el cliente` : 'Recoge el dinero con el cliente',
+    detalle: props.pago.valor > 0 ? 'Valida el código de recogida' : 'El valor lo acuerdan en persona. Valida el código de recogida',
+  },
+  { titulo: props.pago.donde ? `Ve a ${props.pago.donde} y paga` : 'Paga donde te quede más cerca', detalle: nombreDelPago(props.pago) },
   { titulo: 'Sube el recibo', detalle: 'Se lo enviamos al cliente por el chat' },
   { titulo: 'Vuelve con el recibo', detalle: 'Valida el código de entrega' },
 ])
@@ -26,7 +30,7 @@ const pasos = computed(() => [
   <section class="tarjeta flex flex-col gap-3 p-4" aria-labelledby="titulo-pago">
     <div class="flex items-center justify-between gap-2">
       <h2 id="titulo-pago" class="text-lg font-bold">Pago paso a paso</h2>
-      <span class="text-lg font-extrabold tabular-nums">{{ dinero(pago.valor) }}</span>
+      <span class="text-lg font-extrabold tabular-nums">{{ textoValor(pago) }}</span>
     </div>
     <p class="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900">Aquí no adelantas dinero: el cliente te lo da primero.</p>
     <ol class="flex flex-col gap-2">

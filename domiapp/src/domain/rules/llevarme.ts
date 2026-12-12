@@ -5,8 +5,10 @@
 // tarifa base del pueblo y, hasta validar el código de recogida, el prestador puede proponer otro precio.
 // Si un punto conocido queda fuera del pueblo, el precio es por acordar, como siempre (RN-34).
 import { CONFIG } from '@/domain/config'
-import type { DireccionGuardada, Lugar, Paquete, PorteMoto, PreferenciasCompra, Punto, Referencia, Servicio, SubtipoMandado, TipoServicio, Viajero } from '@/domain/types'
+import type { CargaAcarreo, DireccionGuardada, Lugar, PagoEncargado, Paquete, PorteMoto, PreferenciasCompra, Punto, Referencia, Servicio, SubtipoMandado, TipoServicio, Viajero } from '@/domain/types'
 import { conListaDetallada, empezoAComprar, resumenDeCompras, tarifaBaseCompras } from './compras'
+import { conPagoAbierto, DONDE_MAS_CERCA, resumenDePago } from './pago'
+import { conCargaDetallada, DESCARGA_POR_DEFINIR, resumenDeAcarreo } from './acarreo'
 
 export const DESTINO_POR_DEFINIR = 'Destino por definir'
 export const TARIFA_BASE = CONFIG.tarifas.minimoPueblo
@@ -31,6 +33,8 @@ export interface Trayecto {
   moto?: PorteMoto
   paquete?: Paquete
   preferenciasCompra?: PreferenciasCompra
+  pago?: PagoEncargado
+  carga?: CargaAcarreo
 }
 
 /** Paquete pedido con los Diseños 2 y 3. Los del Diseño 1 no traen `paquete` y siguen como siempre. */
@@ -69,8 +73,8 @@ function limpiarLugar(l: Lugar, centro: Punto): Lugar {
 }
 
 /**
- * Trayecto tal como queda en el servicio. Estos datos solo existen en "Llevarme" y en el paquete y las
- * compras de los Diseños 2 y 3 (que siempre tienen destino); en los demás tipos se ignoran. Sin destino,
+ * Trayecto tal como queda en el servicio. Estos datos solo existen en "Llevarme", en el paquete y las
+ * compras de los Diseños 2 y 3 (que siempre tienen destino) y en el pago y el acarreo del Diseño 2; en los demás tipos se ignoran. Sin destino,
  * `destino` repite el punto de recogida para poder simular el recorrido.
  */
 export function normalizarTrayecto<T extends Trayecto>(t: T, centro: Punto): T {
@@ -85,6 +89,18 @@ export function normalizarTrayecto<T extends Trayecto>(t: T, centro: Punto): T {
       viajero: undefined,
       moto: undefined,
     }
+  }
+  if (conPagoAbierto(t)) {
+    // Pago del Diseño 2: sin dirección de pago, el domiciliario elige dónde.
+    const origen = limpiarLugar(t.origen, centro)
+    const destino = t.destinoPorDefinir ? { texto: DONDE_MAS_CERCA, punto: { ...origen.punto } } : limpiarLugar(t.destino, centro)
+    return { ...t, origen, destino, viajero: undefined, moto: undefined, paquete: undefined, preferenciasCompra: undefined }
+  }
+  if (conCargaDetallada(t)) {
+    // Acarreo del Diseño 2: sin descarga, se acuerda por el chat.
+    const origen = limpiarLugar(t.origen, centro)
+    const destino = t.destinoPorDefinir ? { texto: DESCARGA_POR_DEFINIR, punto: { ...origen.punto } } : limpiarLugar(t.destino, centro)
+    return { ...t, origen, destino, viajero: undefined, moto: undefined, paquete: undefined, preferenciasCompra: undefined }
   }
   if (t.tipo !== 'personas') {
     return {
@@ -171,6 +187,8 @@ function resumenDePaquete(s: Servicio, paquete: Paquete): string {
 export function resumenParaChat(s: Servicio): string {
   if (s.paquete) return resumenDePaquete(s, s.paquete)
   if (s.preferenciasCompra) return resumenDeCompras(s, s.preferenciasCompra)
+  if (s.pago && conPagoAbierto(s)) return resumenDePago(s, s.pago)
+  if (s.carga && conCargaDetallada(s)) return resumenDeAcarreo(s, s.carga)
   const lineas = [`Viaja: ${s.viajero ? textoViajero(s.viajero) : QUIEN.yo}`]
   if (s.recibe) lineas.push(`Lo recibe: ${s.recibe.nombre}`)
   lineas.push(`Recogida: ${s.origen.texto}${s.origen.sinPunto ? ' (no está en el mapa)' : ''}`)

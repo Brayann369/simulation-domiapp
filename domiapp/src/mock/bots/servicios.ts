@@ -204,7 +204,7 @@ function pasosV6(c: Ctx, s: Servicio, pid: string): boolean {
   // CU-45: en el lugar de pago sube el recibo y vuelve donde el cliente.
   if (esPago(s) && puedeSubirComprobante(s)) {
     if (cuando(c, s, 'pago:recibo', 10_000)) {
-      const valor = s.pago?.valor ?? 0
+      const valor = s.pago?.valor || 10_000 * (2 + Math.floor(Math.random() * 10)) // pago abierto: el valor lo acuerdan en persona
       intentar(c, s, () => N.subirComprobante(db, s, pid, fotoRecibo(s.pago?.que ?? 'Pago', s.pago?.donde ?? '', valor), valor, t))
     }
     return true

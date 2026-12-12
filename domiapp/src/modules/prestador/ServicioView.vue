@@ -157,7 +157,9 @@ watch(v, (nv) => {
   const seFue = !nv || nv.soy !== 'prestador' || (!esFinal(nv.servicio.estado) && nv.servicio.prestadorId !== yo)
 
   if (seFue) {
-    if (activoAntes) {
+    if (activoAntes && nv?.servicio.eventos.at(-1)?.tipo === 'prestador_se_retira') {
+      salir('Listo, buscamos otro conductor para este acarreo')
+    } else if (activoAntes) {
       // CU-19 3a: el cliente rechazó el precio y el servicio buscó a otro.
       const rechazoPrecio =
         estadoPrevio === 'acordando_precio' || nv?.servicio.eventos.at(-1)?.tipo === 'precio_rechazado'
@@ -261,7 +263,7 @@ function textosBanner(): [string, string] {
   if (esCompras.value) return recoger ? ['Ve a comprar', 'Haz las compras'] : ['Lleva las compras', 'Llegaste al destino']
   if (esPago.value) {
     if (recoger) return ['Ve por el dinero', 'Recoge el dinero']
-    if (!x.comprobante) return [`Ve a ${x.pago?.donde ?? 'pagar'}`, 'Paga y sube el recibo']
+    if (!x.comprobante) return [x.pago?.donde ? `Ve a ${x.pago.donde}` : 'Ve a pagar', 'Paga y sube el recibo']
     return ['Vuelve con el recibo', 'Entrega el recibo']
   }
   if (esAcarreo.value) return recoger ? ['Ve a cargar', 'Llegaste a cargar'] : ['Lleva la carga', 'Llegaste a descargar']
@@ -520,6 +522,18 @@ async function cancelarServicio() {
   if (ok === undefined) return
   hojaCancelar.value = false
   salir('Cancelaste el servicio')
+}
+
+// Acarreo del Diseño 2: se retira sin castigo mientras acuerdan el precio
+const hojaRetirarse = ref(false)
+async function retirarse() {
+  const ok = await hacer('retirarse', async () => {
+    await api.servicios.retirarse(id)
+    return true
+  })
+  if (ok === undefined) return
+  hojaRetirarse.value = false
+  salir('Listo, buscamos otro conductor para este acarreo')
 }
 
 // ---------- V6 ----------
@@ -932,14 +946,14 @@ const textoFinal = computed(() => {
           <div class="min-w-0 flex-1">
             <p class="text-xs text-stone-500">{{ esRuta ? (paradaActual ? `Entrega ${progresoRuta}` : puntos.b) : puntos.b }}</p>
             <p class="font-semibold break-words">{{ paradaActual?.destino.texto ?? s.destino.texto }}</p>
-            <p v-if="s.destinoPorDefinir" class="text-sm text-stone-600">{{ esNino ? 'El niño te dice a dónde va. Si hay dudas, llama a quien lo envió.' : 'Pregúntale al pasajero a dónde va.' }}</p>
+            <p v-if="s.destinoPorDefinir && !esPago" class="text-sm text-stone-600">{{ esNino ? 'El niño te dice a dónde va. Si hay dudas, llama a quien lo envió.' : esAcarreo ? 'Pregúntale al cliente dónde se descarga.' : 'Pregúntale al pasajero a dónde va.' }}</p>
             <UiBadge v-if="s.destino.sinPunto" tono="alerta" class="mt-1">No está en el mapa: sigue la referencia</UiBadge>
             <VerReferencia :referencia="s.destino.referencia" titulo="Destino" class="mt-2" />
           </div>
         </div>
         <p v-if="s.devolucion" class="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">Devuelves al niño al punto A, con quien lo envió.</p>
         <p v-if="s.descripcion && !s.carga" class="text-sm">
-          <span class="text-stone-500">{{ esPersonas ? 'Detalle: ' : 'Qué se lleva: ' }}</span>{{ s.descripcion }}
+          <span class="text-stone-500">{{ esPersonas ? 'Detalle: ' : esPago ? 'Qué se paga: ' : 'Qué se lleva: ' }}</span>{{ s.descripcion }}
         </p>
         <p v-if="s.viajero?.quien === 'otra'" class="text-sm"><span class="text-stone-500">Viaja: </span><b>{{ textoViajero(s.viajero) }}</b></p>
         <p v-if="s.moto" class="text-sm"><span class="text-stone-500">Prefiere: </span><b>{{ NOMBRE_MOTO[s.moto] }}</b></p>
@@ -958,8 +972,10 @@ const textoFinal = computed(() => {
         </div>
       </div>
 
+      <!-- Acarreo del Diseño 2: después de hablar con el cliente, decide si lo toma -->
+      <UiButton v-if="pv6?.retirarse" bloque variante="secundario" @click="hojaRetirarse = true">No lo puedo hacer</UiButton>
       <button
-        v-if="puede?.cancelar"
+        v-else-if="puede?.cancelar"
         class="mx-auto min-h-11 px-4 text-sm font-semibold text-stone-500 underline"
         @click="hojaCancelar = true"
       >
@@ -1075,6 +1091,14 @@ const textoFinal = computed(() => {
     <div class="mt-5 flex flex-col gap-2">
       <UiButton bloque @click="hojaCancelar = false">Seguir con el servicio</UiButton>
       <UiButton bloque variante="peligro" :cargando="procesando === 'cancelar'" @click="cancelarServicio">Sí, cancelar</UiButton>
+    </div>
+  </UiBottomSheet>
+
+  <UiBottomSheet v-model="hojaRetirarse" titulo="¿No puedes hacer este acarreo?">
+    <p class="rounded-2xl bg-sky-50 p-4 text-sky-900"><b>No cuenta como rechazo</b> ni se registra queja. Le avisamos al cliente y buscamos otro conductor.</p>
+    <div class="mt-5 flex flex-col gap-2">
+      <UiButton bloque @click="hojaRetirarse = false">Seguir hablando</UiButton>
+      <UiButton bloque variante="peligro" :cargando="procesando === 'retirarse'" @click="retirarse">Sí, no lo tomo</UiButton>
     </div>
   </UiBottomSheet>
 

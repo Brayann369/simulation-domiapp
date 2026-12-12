@@ -25,6 +25,7 @@ import { DOCUMENTOS_PRESTADOR, TIEMPO } from '@/domain/config'
 import { calcularRodamiento, claveDia, enPeriodoGratis, inicioDelDia } from '@/domain/rules/rodamiento'
 import { generarCodigos } from '@/domain/rules/codigos'
 import { distanciaRutaM } from '@/domain/rules/ruta'
+import { retrato } from './retratos'
 import type { ConfigBots, DB } from '../db'
 
 /** Comportamiento normal de los bots (el simulador lo cambia con los escenarios). */
@@ -190,7 +191,18 @@ const CONDUCTORES: DatosPrestador[] = [
   { id: 'k-03', nombre: 'Gloria Amaya Fonseca', celular: '3102000003', vehiculo: 'motocarro_carga', placa: 'CRG45K', marca: 'Bajaj Maxima Cargo', color: 'Amarillo', calificacion: 4.6, servicios: 120, mesesAntiguedad: 6, activo: true },
 ]
 
-function crearPrestadores(r: () => number, ahora: number): Prestador[] {
+/** Acarreo, Diseño 2: conductores que se sumaron después (con su propio generador, para no mover los datos sembrados antes). */
+const CONDUCTORES_NUEVOS: DatosPrestador[] = [
+  { id: 'k-04', nombre: 'Wilson Peña Rodríguez', celular: '3102000004', vehiculo: 'camion_grande', placa: 'TRK512', marca: 'Chevrolet FRR', color: 'Rojo', calificacion: 4.8, servicios: 210, mesesAntiguedad: 12, activo: true },
+]
+
+/** Conductores nuevos que aún no están en la lista de usuarios. */
+export function conductoresNuevos(usuarios: readonly { id: string }[], ahora: number): Prestador[] {
+  const faltan = CONDUCTORES_NUEVOS.filter((d) => !usuarios.some((u) => u.id === d.id))
+  return crearPrestadores(aleatorio(20261212), ahora, [], faltan)
+}
+
+function crearPrestadores(r: () => number, ahora: number, domiciliarios = DOMICILIARIOS, conductores = CONDUCTORES): Prestador[] {
   const barbosa = MUNICIPIOS[0]!
   const crear = (d: DatosPrestador, rol: Prestador['rol']): Prestador => ({
     id: d.id,
@@ -213,10 +225,11 @@ function crearPrestadores(r: () => number, ahora: number): Prestador[] {
       ? { activo: true, desde: ahora - 20 * TIEMPO.MIN - Math.floor(r() * 2 * TIEMPO.HORA), serviciosTurno: 0 }
       : { activo: false },
     registroEnviadoEn: d.pendiente ? ahora - 2 * TIEMPO.HORA : undefined,
+    foto: retrato(d.id),
     retardo: { minutos: 0 },
     rechazos: { dia: '', cantidad: 0 },
   })
-  return [...DOMICILIARIOS.map((d) => crear(d, 'domiciliario')), ...CONDUCTORES.map((d) => crear(d, 'conductor_carga'))]
+  return [...domiciliarios.map((d) => crear(d, 'domiciliario')), ...conductores.map((d) => crear(d, 'conductor_carga'))]
 }
 
 function crearClientes(ahora: number): Cliente[] {
@@ -681,6 +694,7 @@ export function crearSeed(ahora: number): Omit<DB, 'version' | 'reloj'> {
   const { negocios, productos } = crearNegocios(r)
   const servicios = crearHistorial(r, ahora, prestadores, direcciones)
   ajustarTrabajo(ahora, prestadores, servicios)
+  prestadores.push(...conductoresNuevos(prestadores, ahora))
   // V7 (con su propio generador para no mover los datos sembrados antes).
   const r7 = aleatorio(20261207)
   const resenas = crearResenas(r7, ahora, negocios)

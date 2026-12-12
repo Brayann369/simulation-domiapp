@@ -14,6 +14,8 @@ describe('diseños de pantalla', () => {
     expect(disenosDe('c-pedir.llevarme')).toEqual([1, 2, 3])
     expect(disenosDe('c-pedir.paquete')).toEqual([1, 2, 3])
     expect(disenosDe('c-pedir.compras')).toEqual([1, 2, 3])
+    expect(disenosDe('c-pedir.pago')).toEqual([1, 2])
+    expect(disenosDe('c-pedir.acarreo')).toEqual([1, 2])
   })
 
   it('sin clones, o si el elegido ya no existe, se ve el Diseño 1', () => {

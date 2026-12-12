@@ -59,14 +59,18 @@ import {
   totalCompras,
   vaDeRegreso,
 } from '@/domain/rules/tipos'
-import type { Calificacion, Cliente, EntregaRuta, FormaPago, Id, ItemCompra, Lugar, MensajeChat, Negocio, Paquete, PorteMoto, PreferenciasCompra, Prestador, Punto, Referencia, Servicio, Viajero } from '@/domain/types'
+import type { PerfilResponsable } from '@/api'
+import type { CargaAcarreo, Calificacion, Cliente, EntregaRuta, FormaPago, Id, ItemCompra, Lugar, MensajeChat, Negocio, Paquete, PorteMoto, PreferenciasCompra, Prestador, Punto, Referencia, Servicio, VehiculoCarga, Viajero } from '@/domain/types'
 import { conListaDetallada, empezoAComprar, errorDeFila, lugaresDe, normalizarFilas, SI_NO_HAY, tarifaBaseCompras } from '@/domain/rules/compras'
+import { conPagoAbierto, MAXIMO_QUE } from '@/domain/rules/pago'
+import { avisoOtroVehiculo, cargaExplicada, conCargaDetallada, esVehiculoCarga, MAXIMO_QUE_ES, VEHICULOS_CARGA } from '@/domain/rules/acarreo'
 import { esCliente, esPrestador } from '@/domain/types'
 import { nuevoId, type DB, type EstadoChat } from '../db'
 import { anotar, buscarPrestador, buscarUsuario, copia, estadoEfectivo } from './util'
 import { aplicarRechazo, deudaRodamiento, volverALaFilaTrasServicio } from './trabajo'
 import * as P from './pedidosNucleo'
 import * as M from './moderacionNucleo'
+import { comentariosDeMuestra } from '../seed/resenas'
 import { notificar, notificarClientes } from './notificar'
 
 export type Lado = 'cliente' | 'prestador'
@@ -223,11 +227,11 @@ function publicarAdjuntos(db: DB, s: Servicio, r: Referencia | undefined, titulo
 }
 
 /**
- * "Llevarme", paquete y compras (Diseños 2 y 3): lo que el cliente escogió, como primeros mensajes del chat. Se publica cada vez que un
+ * "Llevarme", paquete y compras (Diseños 2 y 3) y pago (Diseño 2): lo que el cliente escogió, como primeros mensajes del chat. Se publica cada vez que un
  * prestador acepta, porque abrirChat() oculta lo anterior.
  */
 function publicarResumen(db: DB, s: Servicio, t: number): void {
-  if (!s.viajero && !s.paquete && !s.preferenciasCompra) return
+  if (!s.viajero && !s.paquete && !s.preferenciasCompra && !conPagoAbierto(s) && !conCargaDetallada(s)) return
   agregarMensaje(db, s, { de: 'cliente', tipo: 'texto', texto: resumenParaChat(s), en: t })
   const lugar = (l: Lugar, nombre: string) => {
     if (!l.sinPunto) agregarMensaje(db, s, { de: 'cliente', tipo: 'ubicacion', texto: nombre, punto: { ...l.punto }, en: t })
@@ -238,8 +242,14 @@ function publicarResumen(db: DB, s: Servicio, t: number): void {
     agregarMensaje(db, s, { de: 'cliente', tipo: 'lista', texto: 'Lista de compras', en: t })
     const audio = s.preferenciasCompra.audioNotas
     if (audio) agregarMensaje(db, s, { de: 'cliente', tipo: 'audio', texto: 'Notas', audio: { ...audio }, en: t })
-  } else lugar(s.origen, 'Punto de recogida')
-  if (!s.destinoPorDefinir) lugar(s.destino, s.viajero ? 'Destino' : 'Punto de entrega')
+  } else lugar(s.origen, conPagoAbierto(s) ? 'Dónde recoger el dinero' : conCargaDetallada(s) ? 'Dónde se carga' : 'Punto de recogida')
+  if (!s.destinoPorDefinir) lugar(s.destino, s.viajero ? 'Destino' : conPagoAbierto(s) ? 'Dónde pagar' : conCargaDetallada(s) ? 'Dónde se descarga' : 'Punto de entrega')
+  if (conCargaDetallada(s)) {
+    publicarAdjuntos(db, s, s.carga?.referencia, 'La carga', t)
+    const audio = s.carga?.audioNotas
+    if (audio) agregarMensaje(db, s, { de: 'cliente', tipo: 'audio', texto: 'Notas', audio: { ...audio }, en: t })
+  }
+  publicarAdjuntos(db, s, s.pago?.referencia, 'El recibo', t)
   publicarAdjuntos(db, s, s.paquete?.referencia, 'El paquete', t)
   publicarAdjuntos(db, s, s.viajero?.referencia, s.viajero?.quien === 'nino' ? 'Sobre el niño' : 'Sobre quien viaja', t)
 }
@@ -272,7 +282,8 @@ export function cotizacion(db: DB, cliente: Cliente, pedida: SolicitudServicio, 
   const sol = normalizarTrayecto(pedida, centroDe(db, cliente))
   const fuera = puntosConocidos(sol).some((p) => esFueraDelPueblo(db, p, cliente.municipioId))
   const dist = distanciaRutaM(sol.origen.punto, sol.destino.punto)
-  const base = !fuera && trayectoIncierto(sol)
+  // El acarreo siempre es por acordar: sin descarga o sin punto no hay tarifa base.
+  const base = !fuera && trayectoIncierto(sol) && sol.tipo !== 'acarreo'
   const filas = conListaDetallada(sol) ? normalizarFilas(sol.listaCompras ?? []) : undefined
   const lugares = filas ? lugaresDe(filas).length : limpiarLugares(sol.lugares).length
   const renglones = filas ? filas.length : (sol.listaCompras?.filter((i) => i.texto?.trim()).length ?? 0)
@@ -304,6 +315,7 @@ export function cotizacion(db: DB, cliente: Cliente, pedida: SolicitudServicio, 
     prestadoresDisponibles: disponibles.length,
     ...(base ? { tarifaBase: true } : {}),
     ...(sol.tipo === 'personas' ? { motos: { grande: motos('grande'), bajita: motos('bajita') } } : {}),
+    ...(conCargaDetallada(sol) ? { vehiculosCarga: Object.fromEntries(VEHICULOS_CARGA.map((v) => [v, disponibles.filter((p) => p.vehiculo.tipo === v).length])) as Record<VehiculoCarga, number> } : {}),
   }
 }
 
@@ -315,6 +327,20 @@ function viajeroDe(v: Viajero): Viajero {
   if (v.quien === 'otra' && nombre) r.nombre = nombre
   const ref = limpiarReferencia(v.referencia)
   if (ref) r.referencia = ref
+  return r
+}
+
+/** Acarreo del Diseño 2, ya limpio: hace falta explicar la carga con algo y un vehículo válido (o "No sé"). */
+function cargaDetallada(c: CargaAcarreo): CargaAcarreo {
+  if (c.vehiculo !== 'no_se' && !esVehiculoCarga(c.vehiculo)) throw new ApiError('datos_invalidos', 'Elige un vehículo')
+  // Lo escrito va en `descripcion`; la referencia guarda solo foto, video y audio.
+  const descripcion = (c.descripcion?.trim() || c.referencia?.texto?.trim() || '').slice(0, MAXIMO_QUE_ES)
+  const referencia = limpiarReferencia(c.referencia && { ...c.referencia, texto: undefined })
+  if (!cargaExplicada({ descripcion, referencia })) throw new ApiError('datos_invalidos', 'Cuéntanos qué hay que llevar: escríbelo, o manda una foto, un video o un audio')
+  const r: CargaAcarreo = { descripcion, vehiculo: c.vehiculo }
+  if (referencia) r.referencia = referencia
+  if (referencia?.foto) r.foto = referencia.foto
+  if (c.audioNotas) r.audioNotas = { ...c.audioNotas }
   return r
 }
 
@@ -331,6 +357,20 @@ function preferenciasDe(p: PreferenciasCompra): PreferenciasCompra {
   const r: PreferenciasCompra = { siNoHay: p.siNoHay }
   if (p.pasaTope) r.pasaTope = true
   if (p.audioNotas) r.audioNotas = { ...p.audioNotas }
+  return r
+}
+
+/** Pago del Diseño 2: basta con decir qué se paga o mandar foto, audio o datos; dónde y valor son opcionales. */
+function pagoAbierto(sol: SolicitudServicio): NonNullable<Servicio['pago']> {
+  const p = sol.pago!
+  const que = (p.que ?? '').trim().slice(0, MAXIMO_QUE)
+  const referencia = limpiarReferencia(p.referencia)
+  if (!que && !referencia) throw new ApiError('datos_invalidos', 'Cuéntanos qué hay que pagar, o sube la foto o un audio del recibo')
+  const valor = p.valor ?? 0
+  if (!Number.isInteger(valor) || valor < 0 || valor > 50_000_000) throw new ApiError('datos_invalidos', 'Escribe el valor a pagar en pesos')
+  const donde = sol.destinoPorDefinir ? '' : (p.donde ?? '').trim().slice(0, 80) || sol.destino.texto.trim()
+  const r: NonNullable<Servicio['pago']> = { que, donde, valor, abierto: true }
+  if (referencia) r.referencia = referencia
   return r
 }
 
@@ -384,16 +424,18 @@ function datosDelTipo(sol: SolicitudServicio): Partial<Servicio> {
     const lugares = limpiarLugares(sol.lugares)
     if (lugares.length) extra.lugares = lugares
   }
-  if (esPago(n)) {
+  if (esPago(n) && conPagoAbierto(sol)) extra.pago = pagoAbierto(sol)
+  else if (esPago(n)) {
     const p = sol.pago
     if (!p?.que?.trim() || !p.donde?.trim()) throw new ApiError('datos_invalidos', 'Indica qué vas a pagar y dónde')
     if (!Number.isInteger(p.valor) || p.valor <= 0 || p.valor > 50_000_000) throw new ApiError('datos_invalidos', 'Escribe el valor a pagar en pesos')
     extra.pago = { que: p.que.trim(), donde: p.donde.trim(), valor: p.valor }
   }
-  if (sol.tipo === 'acarreo') {
+  if (conCargaDetallada(sol)) extra.carga = cargaDetallada(sol.carga!)
+  else if (sol.tipo === 'acarreo') {
     const c = sol.carga
     if (!c?.descripcion?.trim() || !c.cantidad?.trim()) throw new ApiError('datos_invalidos', 'Describe la carga: qué es y cuánto')
-    if (!['pequeno', 'mediano', 'grande'].includes(c.tamano)) throw new ApiError('datos_invalidos', 'Elige el tamaño de la carga')
+    if (!c.tamano || !['pequeno', 'mediano', 'grande'].includes(c.tamano)) throw new ApiError('datos_invalidos', 'Elige el tamaño de la carga')
     extra.carga = { descripcion: c.descripcion.trim(), cantidad: c.cantidad.trim(), tamano: c.tamano, foto: c.foto || undefined }
   }
   return extra
@@ -414,7 +456,7 @@ export function solicitar(db: DB, clienteId: string, pedida: SolicitudServicio, 
   if (pedida.tipo === 'pedido') noPermitido('Los pedidos a negocios se hacen desde la pestaña Negocios')
   if (db.servicios.some((s) => s.clienteId === cliente.id && !esFinal(s.estado)))
     throw new ApiError('servicio_en_curso', 'Ya tienes un servicio sin terminar')
-  const pagos: FormaPago[] = pedida.tipo === 'personas' || conPaquete(pedida) || conListaDetallada(pedida) ? ['efectivo', 'transferencia', 'directo'] : ['efectivo', 'transferencia']
+  const pagos: FormaPago[] = pedida.tipo === 'personas' || conPaquete(pedida) || conListaDetallada(pedida) || conPagoAbierto(pedida) || conCargaDetallada(pedida) ? ['efectivo', 'transferencia', 'directo'] : ['efectivo', 'transferencia']
   if (!pagos.includes(pedida.formaPago)) throw new ApiError('datos_invalidos', 'Elige cómo vas a pagar')
   if (!pedida.origen?.texto?.trim() || (!pedida.destino?.texto?.trim() && (!pedida.destinoPorDefinir || conPaquete(pedida) || conListaDetallada(pedida)))) throw new ApiError('datos_invalidos', 'Indica el origen y el destino')
   const sol = normalizarTrayecto(pedida, centroDe(db, cliente))
@@ -595,6 +637,38 @@ export function responsablesDisponibles(db: DB, origen: Punto, clienteId: string
     .map((p) => ({ ...prestadorPublico(p), distanciaM: distanciaRutaM(p.ubicacion, origen) }))
 }
 
+/** Diseño 2 de pago: perfil para decidir a quién elegir. Completa con comentarios de muestra si tiene pocos. */
+export function perfilResponsable(db: DB, prestadorId: string, t: number): PerfilResponsable {
+  const u = db.usuarios.find((x) => x.id === prestadorId)
+  const p = u && esPrestador(u) ? u : undefined
+  if (!p || !esResponsable(p) || estadoEfectivo(p, t).estadoCuenta !== 'activa')
+    throw new ApiError('no_encontrado', 'Ese domiciliario ya no está disponible')
+  const calificaciones = db.servicios
+    .filter((s) => s.prestadorId === p.id)
+    .map((s) => s.calificaciones?.alPrestador)
+    .filter((c): c is Calificacion => Boolean(c))
+  const conAspectos = calificaciones.filter((c) => c.aspectos)
+  const promedio = (k: 'atencion' | 'recorrido' | 'presentacion') =>
+    conAspectos.length ? Math.round((conAspectos.reduce((a, c) => a + c.aspectos![k], 0) / conAspectos.length) * 10) / 10 : p.calificacion
+  const reales = calificaciones
+    .filter((c) => c.comentario)
+    .map((c) => ({ estrellas: c.estrellas, texto: c.comentario!, en: c.en }))
+    .sort((a, b) => b.en - a.en)
+  const comentarios = [...reales, ...comentariosDeMuestra(p.id, p.calificacion, t)].slice(0, CONFIG.comentariosEnPerfil)
+  return copia({
+    id: p.id,
+    nombre: nombreCorto(p.nombre),
+    foto: p.foto,
+    calificacion: p.calificacion,
+    totalCalificaciones: p.totalCalificaciones,
+    totalServicios: p.totalServicios,
+    desde: p.creadoEn,
+    vehiculo: { tipo: p.vehiculo.tipo, marca: p.vehiculo.marca, color: p.vehiculo.color, porte: p.vehiculo.porte },
+    aspectos: { atencion: promedio('atencion'), recorrido: promedio('recorrido'), presentacion: promedio('presentacion') },
+    comentarios,
+  })
+}
+
 /** CU-47 3a: el elegido no aceptó (o ya no está); el cliente debe elegir otro. */
 function pedirOtraEleccion(s: Servicio, t: number, detalle: string): void {
   if (!s.responsableElegidoId) return
@@ -738,8 +812,8 @@ export function vistaOferta(db: DB, s: Servicio, p: Prestador, t: number): Ofert
     paraNino: s.paraNino || undefined,
     elegido: s.responsableElegidoId === p.id || undefined,
     listaCompras: s.listaCompras?.length,
-    pago: s.pago,
-    carga: s.carga,
+    pago: s.pago && { que: s.pago.que, donde: s.pago.donde, valor: s.pago.valor, abierto: s.pago.abierto },
+    carga: s.carga && { descripcion: s.carga.descripcion, cantidad: s.carga.cantidad, tamano: s.carga.tamano, foto: s.carga.foto, vehiculo: s.carga.vehiculo },
     ...datosOfertaPedido(db, s),
   })
 }
@@ -796,6 +870,9 @@ export function aceptar(db: DB, s: Servicio, prestadorId: string, t: number): vo
   abrirChat(db, s)
   publicarResumen(db, s, t)
   sistema(db, s, `${nombreCorto(p.nombre)} aceptó tu servicio`, t)
+  const otroVehiculo = avisoOtroVehiculo(s.carga?.vehiculo, p.vehiculo.tipo)
+  if (otroVehiculo) sistema(db, s, otroVehiculo, t)
+  if (conCargaDetallada(s)) sistema(db, s, 'Pregunta lo que necesites. Si no puedes hacer este acarreo, toca "No lo puedo hacer": no cuenta como rechazo', t, p.id)
   if (s.tarifaBase)
     sistema(db, s, `Tarifa base ${dinero(tarifaBaseDelServicio(s))} dentro del pueblo. Si el viaje es más largo, acuerden el precio antes de ${s.preferenciasCompra ? 'empezar a comprar' : 'salir'}`, t)
   if (!conPrecio) sistema(db, s, 'La tarifa es por acordar: conversen el precio y el prestador lo registra aquí', t)
@@ -913,6 +990,25 @@ export function responderPrecio(db: DB, s: Servicio, clienteId: string, acepta: 
   anotar(db, 'sistema', `Sin acuerdo de precio con ${p.nombre} en ${s.id} (${s.desacuerdos} seguidos)`)
 }
 
+/** Acarreo del Diseño 2: mientras acuerdan el precio, el conductor puede decir que no lo toma. */
+function puedeRetirarse(s: Servicio): boolean {
+  return conCargaDetallada(s) && s.estado === 'acordando_precio'
+}
+
+/** Acarreo del Diseño 2: el conductor habló con el cliente y no lo toma. Sin rechazo ni queja; se busca otro. */
+export function retirarse(db: DB, s: Servicio, prestadorId: string, t: number): void {
+  exigirPrestador(s, prestadorId)
+  if (!puedeRetirarse(s)) noPermitido('Ya no puedes retirarte de este servicio')
+  const p = buscarPrestador(db, prestadorId)
+  for (const m of mensajesVisibles(db, s.id)) if (m.precio?.estado === 'propuesto') m.precio.estado = 'rechazado'
+  transicionar(s, 'buscando', 'prestador', t, 'prestador_se_retira', 'El conductor no puede hacer este acarreo; buscamos otro')
+  const descartados = [...(s.busqueda?.descartados ?? []), p.id]
+  soltarPrestador(s, p, t)
+  nuevaRonda(s, s.busqueda?.ronda ?? 1, t, descartados)
+  notificarClientes(db, s, { tipo: 'servicio', titulo: 'Buscamos otro conductor', texto: `${nombreCorto(p.nombre)} no puede hacer este acarreo` }, t)
+  anotar(db, 'sistema', `${p.nombre} se retiró del acarreo ${s.id} tras hablar con el cliente (sin castigo)`)
+}
+
 /** El servicio queda sin prestador (vuelve a buscar). */
 function soltarPrestador(s: Servicio, p: Prestador, t: number): void {
   p.ubicacion = posicionActual(s, p, t)
@@ -983,7 +1079,7 @@ export function marcarLlegada(db: DB, s: Servicio, prestadorId: string, t: numbe
   }
   let texto = alOrigen ? `${quien} llegó` : `${quien} llegó al destino`
   if (alOrigen && esCompras(s)) texto = `${quien} llegó al lugar de compra`
-  else if (!alOrigen && esPago(s) && !regreso) texto = `${quien} llegó a ${s.pago?.donde ?? 'donde se paga'}`
+  else if (!alOrigen && esPago(s) && !regreso) texto = `${quien} llegó a ${s.pago?.donde || 'donde va a pagar'}`
   else if (regreso) texto = s.devolucion ? `${quien} volvió con el niño al punto de partida` : `${quien} volvió con el recibo`
   sistema(db, s, texto, t)
 }
@@ -1459,6 +1555,7 @@ export function vista(db: DB, s: Servicio, lado: Lado, t: number, usuarioId?: st
     servicio.destino.referencia = undefined
     if (servicio.viajero) servicio.viajero.referencia = undefined
     if (servicio.paquete) servicio.paquete.referencia = undefined
+    if (servicio.pago) servicio.pago.referencia = undefined
   }
   // CU-31: con el chat reabierto por un reclamo, el chat vuelve a verse aunque haya terminado.
   const reabierto = M.chatReabierto(db, s)
@@ -1507,6 +1604,7 @@ export function vista(db: DB, s: Servicio, lado: Lado, t: number, usuarioId?: st
         (pasaTope(totalCompras(s)) || Boolean(s.preferenciasCompra?.pasaTope)),
       fotoEntrega: soyPrestador && activo && puedeFotoEntrega(s),
       devolverNino: soyPrestador && activo && puedeDevolverNino(s, t),
+      ...(soyPrestador && activo && puedeRetirarse(s) ? { retirarse: true } : {}),
     },
     etapaCodigo: soyPrestador && activo ? etapa : null,
     chatReabierto: reabierto,

@@ -12,7 +12,7 @@ describe('base simulada', () => {
     const db = leer()
     expect(db.municipios.map((m) => m.id)).toEqual(['barbosa', 'guepsa', 'velez', 'moniquira'])
     expect(db.usuarios.filter((u) => u.rol === 'domiciliario')).toHaveLength(12)
-    expect(db.usuarios.filter((u) => u.rol === 'conductor_carga')).toHaveLength(3)
+    expect(db.usuarios.filter((u) => u.rol === 'conductor_carga')).toHaveLength(4)
     // 4 clientes de las cuentas demo + 8 clientes bot de las rutas compartidas (V7).
     expect(db.usuarios.filter((u) => u.rol === 'cliente')).toHaveLength(12)
     expect(db.rutas.filter((r) => r.estado === 'abierta')).toHaveLength(2)

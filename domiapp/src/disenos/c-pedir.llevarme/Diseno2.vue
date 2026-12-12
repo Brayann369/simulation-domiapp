@@ -15,7 +15,7 @@ import VerReferencia from '@/modules/compartido/VerReferencia.vue'
 import Direccion2 from '../comun/Direccion2.vue'
 import HojaEnCurso from '../comun/HojaEnCurso.vue'
 import Referencia2 from '../comun/Referencia2.vue'
-import SinVerificar from './SinVerificar.vue'
+import SinVerificar from '../comun/SinVerificar.vue'
 import { AVISO_SIN_DESTINO, usePedirLlevarme } from './usePedirLlevarme'
 
 const p = usePedirLlevarme({ corto: true })

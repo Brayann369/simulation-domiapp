@@ -183,6 +183,30 @@ Al terminar el servicio se ocultan las fotos y los audios de la lista, salvo si 
 
 En el lugar de compra (`en_camino_recoger`) y en el de pago (`en_camino_entregar` sin comprobante) no hay a quién esperar: `cancelarPorNoShow` es `false` y `esperaNoShowHasta` se ignora.
 
+### "Pago o consignación" (Diseño 2)
+
+| Campo | Regla |
+| --- | --- |
+| `pago.abierto: true` | Marca el pago del Diseño 2. Vale `formaPago: 'directo'` y `destinoPorDefinir` (el domiciliario paga donde le quede más cerca, con tarifa base). Sin él, el pago funciona como en el Diseño 1. |
+| `pago.que` | Puede ir vacío si hay `pago.referencia` con foto, audio o texto. |
+| `pago.donde`, `pago.valor` | Opcionales: `''` y `0`. Con dirección de pago, `donde` toma su texto. El valor real queda en el `total` del recibo. |
+| `pago.referencia` | Foto o audio del recibo, o datos de la cuenta. No va en la oferta: se publica en el chat al aceptar y se oculta al terminar. |
+
+### "Acarreo" (Diseño 2)
+
+| Campo | Regla |
+| --- | --- |
+| `carga.vehiculo` | Marca el acarreo del Diseño 2: `'motocarro_carga'`, `'camioneta'`, `'camion'` (turbo), `'camion_grande'` o `'no_se'`. Vale `formaPago: 'directo'` y `destinoPorDefinir` (el destino queda "Donde diga el cliente"). Sin él, el acarreo funciona como en el Diseño 1. |
+| `carga.descripcion` | Puede ir vacía si hay `carga.referencia` con foto, video o audio; si no hay nada, `datos_invalidos`. El texto de la referencia pasa a `descripcion`. |
+| `carga.cantidad`, `carga.tamano` | Solo en el Diseño 1. |
+| `carga.referencia`, `carga.audioNotas` | Foto, video y audio de la carga, y audio de las notas (el texto va en `notas`). No van en la oferta (salvo la foto en `carga.foto`): se publican en el chat al aceptar. |
+
+La tarifa siempre es por acordar (sin tarifa base). `cotizar` devuelve `vehiculosCarga`: conductores activos con cada vehículo. La oferta va primero a quien tiene el vehículo pedido, luego a los más grandes y al final a los más pequeños; si va otro, el cliente recibe el aviso. Los conductores pueden registrarse con `camion_grande`.
+
+`retirarse(id)` → `POST /servicios/{id}/retirarse`: solo el conductor de un acarreo del Diseño 2 en `acordando_precio` (`puedeV6.retirarse`). Sin rechazo ni queja; el servicio vuelve a `buscando` sin él (evento `prestador_se_retira`).
+
+`perfilResponsable(prestadorId)` → `GET /responsables/{id}` → `PerfilResponsable`: nombre, foto, calificación y cuántas tiene, servicios, antigüedad, vehículo sin placa, promedio de atención, recorrido y presentación, y los comentarios más recientes sin datos de quien los escribió. Solo clientes; `no_encontrado` si no es responsable o ya no está activo. En la demo se completan con comentarios de muestra.
+
 ## `chat` · `ChatApi` (CU-28, RN-21)
 
 | Método | Ruta | Cuerpo | Respuesta | Errores |
