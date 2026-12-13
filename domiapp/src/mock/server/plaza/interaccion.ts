@@ -1,6 +1,7 @@
 // V10, La Plaza, Fase 2: comentarios con respuestas de un nivel (CU-98), Me gusta (CU-99), compartir
 // (CU-100) y la página pública `/pl/:id`. Avisos de comentarios y respuestas (CU-114); los Me gusta no
 // avisan. `comentarComo` también lo usan el simulador y, en la Fase 6, los bots.
+import { registrarCompartido } from '@/domain/rules/plaza/metricas'
 import type { ComentarioPlazaVista, PlazaApi, PublicacionPlazaPublica } from '@/api/contratos'
 import { ApiError } from '@/api/errores'
 import {
@@ -70,6 +71,14 @@ function comentarioVista(db: DB, c: ComentarioPlaza, pub: PublicacionPlaza, m: M
 const esPropio = (c: ComentarioPlaza, m: Mirada) => Boolean(m.usuarioId) && c.autor.tipo === 'usuario' && c.autor.id === m.usuarioId
 
 /** CU-98 (dentro de `escribir`). Valida, guarda, sube el contador y avisa (CU-114). */
+/** CU-99: pone o quita el Me gusta de `usuarioId` (también lo usan los vecinos bot). */
+export function meGustaComo(db: DB, usuarioId: string, pub: PublicacionPlaza, t: number): { meGusta: boolean; total: number } {
+  const r = alternarMeGusta(db.plazaMeGusta, pub.id, usuarioId, t)
+  db.plazaMeGusta = r.lista
+  pub.totalMeGusta = Math.max(0, pub.totalMeGusta + r.delta)
+  return { meGusta: r.meGusta, total: pub.totalMeGusta }
+}
+
 export function comentarComo(db: DB, autor: AutorPlaza, publicacionId: string, texto: string, padreId: string | undefined, t: number): ComentarioPlaza {
   const pub = db.plazaPublicaciones.find((p) => p.id === publicacionId)
   if (!pub) throw new ApiError('no_encontrado', 'Esta publicación no está disponible')
@@ -157,10 +166,7 @@ export const plazaInteraccionMock: Pick<PlazaApi, 'comentarios' | 'comentar' | '
       const u = usuarioDeSesion(db)
       const pub = publicacionVisible(db, publicacionId, miradaDe(db, u.id))
       if (!admiteInteraccion(pub)) throw new ApiError('no_permitido', 'Solo se puede dar Me gusta a publicaciones que están en La Plaza')
-      const r = alternarMeGusta(db.plazaMeGusta, pub.id, u.id, ahora())
-      db.plazaMeGusta = r.lista
-      pub.totalMeGusta = Math.max(0, pub.totalMeGusta + r.delta)
-      return { meGusta: r.meGusta, total: pub.totalMeGusta }
+      return meGustaComo(db, u.id, pub, ahora())
     })
   },
 
@@ -171,6 +177,7 @@ export const plazaInteraccionMock: Pick<PlazaApi, 'comentarios' | 'comentar' | '
       const pub = publicacionVisible(db, publicacionId, miradaDe(db, u.id))
       if (!admiteInteraccion(pub)) throw new ApiError('no_permitido', 'Solo se comparten publicaciones que están en La Plaza')
       pub.totalCompartidos = (pub.totalCompartidos ?? 0) + 1
+      registrarCompartido(db.plazaActividad, pub.municipioId, ahora())
       return `${origen()}${rutaPublica(pub.id)}`
     })
   },

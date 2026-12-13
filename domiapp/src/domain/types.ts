@@ -1134,6 +1134,42 @@ export interface ReportePlaza {
 
 export type EstadoRecogidaPlaza = 'esperando_vendedor' | 'confirmada' | 'rechazada'
 
+/** Fase 6: quién entró a La Plaza y cuántos enlaces se compartieron, por municipio y día del reloj simulado. */
+export interface ActividadDiaPlaza {
+  municipioId: Id
+  /** claveDia (AAAA-MM-DD). */
+  dia: string
+  /** Usuarios distintos que abrieron el feed de ese municipio ese día. */
+  visitantes: Id[]
+  compartidos: number
+}
+
+/** Fase 6: una fila de la tabla de métricas de PlazaSim. */
+export interface DiaMetricasPlaza {
+  dia: string
+  publicaciones: number
+  visitantes: number
+  compartidos: number
+  mandados: number
+}
+
+/** Fase 6 (P13, sección 10): métricas de un municipio en los últimos días. */
+export interface MetricasPlaza {
+  municipioId: Id
+  /** Del más antiguo a hoy. */
+  dias: DiaMetricasPlaza[]
+  totales: {
+    publicaciones: number
+    /** Personas distintas en todo el periodo (no la suma de los días). */
+    visitantes: number
+    compartidos: number
+    mandados: number
+    /** Ahora mismo, no del periodo. */
+    pendientes: number
+    alertasHoy: number
+  }
+}
+
 /**
  * CU-102: "Pedir que me lo traigan". El comprador la pide, el vendedor confirma dónde se recoge y el
  * comprador pide el mandado con el flujo de siempre (el servidor pone esta dirección como origen).

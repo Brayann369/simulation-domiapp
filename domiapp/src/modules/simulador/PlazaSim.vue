@@ -5,7 +5,8 @@
 // sanciones (CU-111), palabras prohibidas y bitácora, y el escenario "Denuncias". Fase 4: reportes de
 // domiciliarios (CU-107), fijar y urgente (CU-108, CU-109), verificación y roles (CU-110) y el escenario
 // "Accidente en el parque". Fase 5: el Mercado (vencimientos y solicitudes de recogida) y los escenarios
-// "Venta con domicilio" y "Vencimiento".
+// "Venta con domicilio" y "Vencimiento". Fase 6: los seis escenarios juntos (EscenariosPlazaSim), los bots
+// periódicos (BotsPlazaSim) y las métricas (MetricasPlazaSim).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { mensajeDe, type DenunciasAgrupadasPlaza } from '@/api'
 import UiBadge from '@/design/UiBadge.vue'
@@ -20,6 +21,9 @@ import { ROLES_PLAZA, VERIFICACIONES } from '@/domain/rules/plaza/cuentas'
 import type { MotivoDenunciaPlaza, RolPlaza, TipoSancionPlaza, VerificacionPlaza } from '@/domain/types'
 import { useToasts } from '@/stores/toasts'
 import { plazaMercadoSim } from '@/mock/bots/plaza'
+import EscenariosPlazaSim from './EscenariosPlazaSim.vue'
+import BotsPlazaSim from './BotsPlazaSim.vue'
+import MetricasPlazaSim from './MetricasPlazaSim.vue'
 import { diasParaVencer } from '@/domain/rules/plaza/mercado'
 import { ahora as ahoraSim } from '@/mock/clock'
 import { INSIGNIA, MOTIVO_DENUNCIA, NOMBRE_SECCION, TIPO_SANCION, hastaSancion } from '@/modules/plaza/textos'
@@ -56,19 +60,6 @@ function rechazar(id: string) {
   }, 'Publicación rechazada')
 }
 
-// --- Fase 2 ---
-const publicadasLista = computed(() => (version.value, plazaAdmin.publicadas()))
-const paraComentar = ref('')
-function vecinoComenta() {
-  const id = paraComentar.value || publicadasLista.value[0]?.id
-  if (!id) return
-  try {
-    toasts.mostrar(`${plazaAdmin.vecinoComenta(id)} comentó`)
-  } catch (e) {
-    toasts.mostrar(mensajeDe(e), 'error')
-  }
-}
-
 // --- Fase 3: denuncias (CU-106) ---
 const denuncias = computed(() => (version.value, plazaModeracionSim.denuncias()))
 const claveDe = (g: DenunciasAgrupadasPlaza) => `${g.tipoObjetivo}:${g.objetivoId}`
@@ -94,16 +85,6 @@ function retirar(g: DenunciasAgrupadasPlaza, sancion?: TipoSancionPlaza) {
     },
     sancion ? `Retirada y autor sancionado (${TIPO_SANCION[sancion]})` : 'Retirada',
   )
-}
-
-const paraDenunciar = ref('')
-function vecinosDenuncian() {
-  const id = paraDenunciar.value || publicadasLista.value[0]?.id
-  if (!id) return
-  intentar(() => {
-    const n = plazaModeracionSim.vecinosDenuncian(id)
-    if (!n) throw new Error('Ya la denunciaron todos los vecinos bot')
-  }, 'Los vecinos la denunciaron')
 }
 
 // --- Fase 3: cuentas y sanciones (CU-111, RN-85) ---
@@ -173,9 +154,6 @@ function convertir(id: string) {
 function descartarReporte(id: string) {
   intentar(() => plazaNoticiasSim.descartar(id, (motivoRep.value[id] ?? '').trim(), actor.value), 'Reporte descartado')
 }
-function accidente() {
-  intentar(() => plazaNoticiasSim.accidenteEnElParque(), 'Llegó un reporte nuevo: conviértelo en noticia urgente actuando como administrador')
-}
 
 // --- Fase 4: fijar y urgente (CU-108, CU-109) ---
 const municipioFijar = ref(CONFIG.municipios.inicial)
@@ -225,22 +203,11 @@ function cambiarRol(id: string) {
 // --- Fase 5 ---
 const mercado = computed(() => (version.value, plazaMercadoSim.mercado()))
 const recogidas = computed(() => (version.value, plazaMercadoSim.recogidas()))
-const paraVender = ref('pl-m-bici')
 const ESTADO_RECOGIDA: Record<string, string> = { esperando_vendedor: 'espera al vendedor', confirmada: 'confirmada', rechazada: 'rechazada' }
 function diasQueFaltan(venceEn?: number) {
   if (!venceEn) return ''
   const d = diasParaVencer(venceEn, (version.value, ahoraSim()))
   return d > 0 ? `vence en ${d} ${d === 1 ? 'día' : 'días'}` : 'vencida'
-}
-function ventaConDomicilio() {
-  try {
-    toasts.mostrar(plazaMercadoSim.ventaConDomicilio(paraVender.value))
-  } catch (e) {
-    toasts.mostrar(e instanceof Error ? e.message : mensajeDe(e), 'error')
-  }
-}
-function adelantar(dias: number) {
-  intentar(() => plazaMercadoSim.adelantarDias(dias), `Reloj adelantado ${dias} días`)
 }
 </script>
 
@@ -253,6 +220,8 @@ function adelantar(dias: number) {
     <select id="plaza-actor" v-model="actor" class="mt-1 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
       <option v-for="m in moderadores" :key="m.id" :value="m.id">{{ m.nombre }} ({{ m.rol === 'admin' ? 'administrador' : 'moderador' }})</option>
     </select>
+
+    <EscenariosPlazaSim />
 
     <h3 class="mt-4 text-sm font-semibold">En revisión · CU-105</h3>
     <p v-if="!pendientes.length" class="mt-1 text-sm text-stone-500">No hay publicaciones esperando revisión.</p>
@@ -307,10 +276,6 @@ function adelantar(dias: number) {
         <UiButton tamano="sm" variante="secundario" @click="descartarReporte(r.id)">Descartar</UiButton>
       </div>
     </article>
-
-    <h3 class="mt-5 text-sm font-semibold">Escenario: accidente en el parque</h3>
-    <p class="mt-1 text-xs text-stone-500">Un domiciliario bot manda un reporte con foto. Conviértelo arriba en noticia urgente actuando como administrador: la alerta llega a todas las pestañas del municipio.</p>
-    <UiButton class="mt-2" tamano="sm" variante="secundario" @click="accidente">El domiciliario reporta</UiButton>
 
     <h3 class="mt-5 text-sm font-semibold">Fijar y urgente · CU-108, CU-109</h3>
     <p class="mt-1 text-xs text-stone-500">
@@ -367,14 +332,6 @@ function adelantar(dias: number) {
         </UiButton>
       </div>
     </article>
-
-    <h3 class="mt-5 text-sm font-semibold">Escenario: denuncias</h3>
-    <p class="mt-1 text-xs text-stone-500">Los vecinos bot denuncian la publicación elegida hasta que se oculta sola.</p>
-    <select v-model="paraDenunciar" aria-label="Publicación para denunciar" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
-      <option value="">La más reciente</option>
-      <option v-for="p in publicadasLista" :key="p.id" :value="p.id">{{ p.texto.slice(0, 60) }}</option>
-    </select>
-    <UiButton class="mt-2" tamano="sm" variante="secundario" @click="vecinosDenuncian">Los vecinos la denuncian</UiButton>
 
     <h3 class="mt-5 text-sm font-semibold">Cuentas: sanciones, insignias y roles · CU-110, CU-111</h3>
     <p class="mt-1 text-xs text-stone-500">
@@ -455,29 +412,7 @@ function adelantar(dias: number) {
       </li>
     </ul>
 
-    <h3 class="mt-5 text-sm font-semibold">Escenario: venta con domicilio</h3>
-    <p class="mt-1 text-xs text-stone-500">
-      Un vecino bot le escribe al vendedor y pide que se lo traigan. Entra como el vendedor (la bicicleta es de Andrés, "Cliente verificado") para confirmar la recogida; luego el
-      vecino pide el mandado y le llega a un domiciliario.
-    </p>
-    <select v-model="paraVender" aria-label="Publicación del Mercado para comprar" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
-      <option v-for="m in mercado.filter((x) => x.estado === 'publicada')" :key="m.id" :value="m.id">{{ m.titulo }} ({{ m.vendedor }})</option>
-    </select>
-    <UiButton class="mt-2" tamano="sm" variante="secundario" @click="ventaConDomicilio">Un vecino la compra</UiButton>
-
-    <h3 class="mt-5 text-sm font-semibold">Escenario: vencimiento</h3>
-    <p class="mt-1 text-xs text-stone-500">Adelanta el reloj de toda la simulación: con 27 días llegan los avisos; con 3 más, las publicaciones vencen y se pueden renovar desde Mis publicaciones.</p>
-    <div class="mt-2 flex flex-wrap gap-2">
-      <UiButton tamano="sm" variante="secundario" @click="adelantar(27)">Adelantar 27 días</UiButton>
-      <UiButton tamano="sm" variante="secundario" @click="adelantar(3)">Adelantar 3 días más</UiButton>
-    </div>
-
-    <h3 class="mt-5 text-sm font-semibold">Un vecino comenta · CU-98</h3>
-    <p class="mt-1 text-xs text-stone-500">Un vecino bot comenta la publicación elegida. Si es de la cuenta con la que entraste, te llega el aviso.</p>
-    <select v-model="paraComentar" aria-label="Publicación para comentar" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
-      <option value="">La más reciente</option>
-      <option v-for="p in publicadasLista" :key="p.id" :value="p.id">{{ p.texto.slice(0, 60) }}</option>
-    </select>
-    <UiButton class="mt-2" tamano="sm" variante="secundario" @click="vecinoComenta">Comentar como vecino</UiButton>
+    <BotsPlazaSim />
+    <MetricasPlazaSim />
   </section>
 </template>

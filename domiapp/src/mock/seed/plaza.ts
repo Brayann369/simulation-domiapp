@@ -2,6 +2,7 @@
 // sembrarPlaza() solo agrega lo que falte (por id), así no se borran los datos de quien ya usa la demo.
 // Los nombres de personas son ficticios.
 import { TIEMPO } from '@/domain/config'
+import { claveDia } from '@/domain/rules/rodamiento'
 import { venceMercado } from '@/domain/rules/plaza/estados'
 import type { AutorPlaza, Cliente, ComentarioPlaza, MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza, Usuario } from '@/domain/types'
 import { esPrestador } from '@/domain/types'
@@ -13,8 +14,9 @@ import type { DB } from '../db'
  * 3: palabras prohibidas y una publicación sospechosa con 2 denuncias (Fase 3).
  * 4: un reporte de domiciliario sin revisar (Fase 4).
  * 5: colección de solicitudes de recogida del Mercado (Fase 5).
+ * 6: visitas y compartidos de los 6 días anteriores en Barbosa, para la tabla de métricas (Fase 6).
  */
-export const SEMILLA_PLAZA = 5
+export const SEMILLA_PLAZA = 6
 
 /** Fase 4: reporte sembrado, para que la cola de reportes no arranque vacía. */
 export const PLAZA_REPORTE_SEED = 'plr-hueco'
@@ -54,10 +56,10 @@ export const PLAZA_NEGOCIO = 'n-05'
 /** Publicación pendiente sembrada, para que la cola del moderador no arranque vacía. */
 export const PLAZA_PENDIENTE_SEED = 'pl-c-repuestos'
 
-export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'plazaDenuncias' | 'plazaSanciones' | 'plazaPalabras' | 'plazaReportes' | 'plazaRecogidas' | 'semillaPlaza'>
+export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'plazaDenuncias' | 'plazaSanciones' | 'plazaPalabras' | 'plazaReportes' | 'plazaRecogidas' | 'plazaActividad' | 'plazaBots' | 'semillaPlaza'>
 
 export function coleccionesPlazaVacias(): ColeccionesPlaza {
-  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], plazaDenuncias: [], plazaSanciones: [], plazaPalabras: [], plazaReportes: [], plazaRecogidas: [], semillaPlaza: 0 }
+  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], plazaDenuncias: [], plazaSanciones: [], plazaPalabras: [], plazaReportes: [], plazaRecogidas: [], plazaActividad: [], plazaBots: {}, semillaPlaza: 0 }
 }
 
 interface CuentaPlaza {
@@ -470,6 +472,16 @@ export function sembrarPlaza(db: Partial<ColeccionesPlaza> & Pick<DB, 'usuarios'
       premioAplicado: false,
       creadoEn: ahora - 40 * TIEMPO.MIN,
     })
+  }
+
+  // Fase 6: actividad de los días anteriores (hoy se llena sola al entrar). Solo la primera vez.
+  if (semillaPrevia < 6 && !db.plazaActividad!.length) {
+    const vecinos = usuarios.filter((u) => u.municipioId === 'barbosa' && u.rol === 'cliente').map((u) => u.id)
+    for (let k = 1; k <= 6 && vecinos.length; k++) {
+      const n = Math.min(vecinos.length, 4 + ((k * 5) % 7))
+      const visitantes = Array.from({ length: n }, (_, i) => vecinos[(i + k) % vecinos.length]!)
+      db.plazaActividad!.push({ municipioId: 'barbosa', dia: claveDia(ahora - k * TIEMPO.DIA), visitantes: [...new Set(visitantes)], compartidos: (k * 3) % 5 })
+    }
   }
 
   // El contador de comentarios es siempre el de los visibles (antes de la Fase 2 era un número sembrado).

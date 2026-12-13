@@ -258,6 +258,24 @@ export const CONFIG = {
     decimalesPuntoAproximado: 3,
     /** Supuesto del prototipo: el vendedor bot (sin teléfono abierto) confirma la recogida a los N segundos. */
     segundosBotConfirmaRecogida: 20,
+    /**
+     * Fase 6, supuestos del prototipo: cada cuánto actúan los bots de La Plaza (reloj simulado). Entre el
+     * mínimo y el máximo se elige al azar; la primera vez esperan un intervalo completo.
+     */
+    bots: {
+      minutosComentario: [25, 60] as [number, number],
+      minutosMeGusta: [10, 25] as [number, number],
+      horasComunicado: [6, 10] as [number, number],
+      horasReporte: [3, 6] as [number, number],
+      /** El negocio publica la promoción del día desde esta hora. */
+      horaPromocion: 7,
+      /** El domiciliario bot no manda otro si ya hay estos reportes sin revisar. */
+      maxReportesSinRevisar: 2,
+      /** Solo comentan y dan Me gusta en lo publicado hace menos de estos días. */
+      diasRecientes: 7,
+    },
+    /** Fase 6: días de la tabla de métricas de PlazaSim. */
+    diasMetricas: 7,
     /** RN-75 */
     maxAlertasDiaMunicipio: 2,
     horasFijadaUrgente: 6,

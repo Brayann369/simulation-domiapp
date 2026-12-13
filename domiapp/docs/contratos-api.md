@@ -443,6 +443,16 @@ El mandado se pide con `servicios.cotizar` y `servicios.solicitar` de siempre ("
 
 El vencimiento corre en el servidor: a los 27 días de publicada avisa "Tu publicación vence en 3 días" una vez y a los 30 la pasa a `vencida` con otro aviso (CU-112). En el simulador lo hace el Temporizador.
 
+Fase 6, métricas. Regla en `domain/rules/plaza/metricas.ts`; el periodo es `CONFIG.plaza.diasMetricas` (7 días, hoy incluido).
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `metricas` | `GET /plaza/metricas?municipio=` | — | `MetricasPlaza`: `dias[]` (del más antiguo a hoy, cada uno con `dia` AAAA-MM-DD, `publicaciones`, `visitantes`, `compartidos` y `mandados`) y `totales` (los mismos en el periodo, con `visitantes` como personas distintas, más `pendientes` y `alertasHoy` de ahora) | `no_permitido` (no es moderador ni administrador), `datos_invalidos` (municipio que no existe) |
+
+Cómo se cuenta, para que el servidor real dé lo mismo: una publicación cuenta el día de `publicadaEn`. Un visitante es una cuenta que abrió la primera página del feed de ese municipio ese día (una vez por día, la pida para la sección que sea). Un compartido es cada llamada a `enlaceCompartir`, en el municipio de la publicación. Un mandado es un servicio pedido con `plazaRecogidaId`, el día en que se creó, en el municipio de la publicación. Los días van con la zona horaria del municipio.
+
+En el simulador, `feed` y `enlaceCompartir` guardan esa actividad en la base (`plazaActividad`). Los bots de La Plaza (vecinos, alcaldía, negocio y domiciliario) son solo del simulador: usan las mismas funciones del servidor que la API.
+
 ## `tiempoReal` y `reloj`
 
 - `tiempoReal.escuchar` se implementa con el WebSocket `wss://api.domiapp.co/v1/tiempo-real` (detalle en `eventos-tiempo-real.md`).

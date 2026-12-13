@@ -9,6 +9,7 @@ import type {
   SancionPlaza,
   ReportePlaza,
   SolicitudRecogidaPlaza,
+  ActividadDiaPlaza,
   MeGustaPlaza,
   AcuerdoTrabajo,
   AlertaTrabajo,
@@ -92,7 +93,13 @@ export interface ConfigBots {
   demoraPostularseSeg?: [number, number]
   /** Probabilidad (0 a 1) de que un trabajador bot acepte un "Contraté a" (0 = escenario "Trabajador no acepta"). */
   probAceptarContratacion?: number
+  // --- V10: La Plaza ---
+  /** Vecinos, alcaldía, negocio y domiciliario bot publican, comentan y reportan solos (undefined = sí). */
+  plazaActivos?: boolean
 }
+
+/** Fase 6: tareas periódicas de los bots de La Plaza. */
+export type TareaBotPlaza = 'comentario' | 'meGusta' | 'comunicado' | 'promocion' | 'reporte'
 
 export { BOTS_NORMAL } from './seed'
 
@@ -246,6 +253,10 @@ export interface DB {
   plazaReportes: ReportePlaza[]
   /** Fase 5 (CU-102): "Pedir que me lo traigan". */
   plazaRecogidas: SolicitudRecogidaPlaza[]
+  /** Fase 6: visitantes y compartidos por municipio y día (métricas de PlazaSim). */
+  plazaActividad: ActividadDiaPlaza[]
+  /** Fase 6: cuándo le toca otra vez a cada bot de La Plaza (reloj simulado). */
+  plazaBots: Partial<Record<TareaBotPlaza, number>>
   /** Versión de los datos sembrados de La Plaza (mock/seed/plaza.ts). */
   semillaPlaza: number
 }

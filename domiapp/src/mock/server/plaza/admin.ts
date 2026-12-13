@@ -192,7 +192,7 @@ export const plazaModeracionSim = {
   },
 }
 
-const VECINOS = ['c-bot-1', 'c-bot-2', 'c-bot-3', 'c-bot-4', 'c-bot-5', 'c-bot-6', 'c-bot-7', 'c-bot-8']
+export const VECINOS = ['c-bot-1', 'c-bot-2', 'c-bot-3', 'c-bot-4', 'c-bot-5', 'c-bot-6', 'c-bot-7', 'c-bot-8']
 const COMENTARIOS_VECINO = ['Gracias por avisar.', '¿Dónde queda exactamente?', 'Compartido con mi familia.', 'Qué buena noticia para el pueblo.', '¿Todavía está disponible?']
 
 // --- Fase 4 (CU-104, CU-107 a CU-110) ---

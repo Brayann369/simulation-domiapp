@@ -5,6 +5,7 @@
 //   CONFIG.plaza.segundosBotConfirmaRecogida segundos, con su primera dirección o una del pueblo; y el
 //   comprador bot pide el mandado ese mismo tiempo después de la confirmación.
 // - Escenarios "Venta con domicilio" y "Vencimiento" (P13, sección 17).
+// - Fase 6: además corre los bots periódicos de plazaActividad.ts.
 import type { SolicitudServicio } from '@/api/contratos'
 import { CONFIG, TIEMPO } from '@/domain/config'
 import { esFinal } from '@/domain/rules/estados'
@@ -18,6 +19,7 @@ import { aplicarSiCambia } from '../server/servicios'
 import * as N from '../server/nucleo'
 import { anotar, escribir } from '../server/util'
 import { agregarMensaje } from '../server/trabajos/chat'
+import { pasoBotsPlaza, tocaBotPlaza } from './plazaActividad'
 import { avanzarMercado, conOrigenDeRecogida, conversacionCon, direccionDeBot, enlazarMandado, pedirRecogidaComo, responderRecogidaComo } from '../server/plaza/mercado'
 
 const ESPERA_BOT = CONFIG.plaza.segundosBotConfirmaRecogida * 1000
@@ -67,6 +69,13 @@ export function pasoPlaza(db: DB, t: number): Set<string> {
 
 /** Lo llama el Temporizador en cada tick (solo la pestaña líder). */
 export function correrBotPlaza(t = ahora()): Set<string> {
+  const avisar = correrMercado(t)
+  // Fase 6: vecinos, alcaldía, negocio y domiciliario bot (plazaActividad.ts).
+  if (tocaBotPlaza(leer(), t)) aplicarSiCambia((db, x) => pasoBotsPlaza(db, x), t).forEach((x) => avisar.add(x))
+  return avisar
+}
+
+function correrMercado(t: number): Set<string> {
   const db = leer()
   // Revisa sin copiar la base: casi siempre no hay nada que hacer.
   const hay =

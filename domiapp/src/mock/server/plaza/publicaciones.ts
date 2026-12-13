@@ -9,6 +9,8 @@ import { estadoInicial, esModerador, publicaSinRevision, puedePublicarEn, seccio
 import { sancionActiva } from '@/domain/rules/plaza/sanciones'
 import { puedeMarcarUrgente } from '@/domain/rules/plaza/alertas'
 import { puedeReportar } from '@/domain/rules/plaza/reportes'
+import { registrarVisita } from '@/domain/rules/plaza/metricas'
+import { claveDia } from '@/domain/rules/rodamiento'
 import { errorLimiteActivas, errorPromocion, esPromocion } from '@/domain/rules/plaza/mercado'
 import { alertaSiSalio, aplicarUrgente, emitirAlerta } from './noticias'
 import { errorPublicacion, SECCIONES_PLAZA, type DatosAValidar } from '@/domain/rules/plaza/validacion'
@@ -150,6 +152,11 @@ function miPerfilDe(db: DB, usuarioId: string, t: number): MiPerfilPlaza {
   }
 }
 
+const yaEntroHoy = (db: DB, municipioId: string, usuarioId: string, t: number) => {
+  const dia = claveDia(t)
+  return db.plazaActividad.some((a) => a.municipioId === municipioId && a.dia === dia && a.visitantes.includes(usuarioId))
+}
+
 function nombreAutor(db: DB, p: PublicacionPlaza): string {
   return p.autor.tipo === 'negocio'
     ? (db.negocios.find((n) => n.id === p.autor.id)?.nombre ?? 'Negocio')
@@ -164,6 +171,8 @@ export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerf
     if (!SECCIONES_PLAZA.includes(f.seccion)) throw new ApiError('datos_invalidos', 'Esa sección no existe')
     if (!db.municipios.some((m) => m.id === f.municipioId)) throw new ApiError('datos_invalidos', 'Elige un municipio válido')
     const t = ahora()
+    // Fase 6 (métricas): la primera vez del día que la persona abre el feed de ese municipio.
+    if (!f.cursor && !yaEntroHoy(db, f.municipioId, u.id, t)) escribir((d) => registrarVisita(d.plazaActividad, f.municipioId, u.id, t))
     const pagina = paginaFeed(db.plazaPublicaciones, f, t, f.cursor)
     const mirada = miradaDe(db, u.id)
     return copia({ items: pagina.items.map((p) => vista(db, p, mirada, t)), siguiente: pagina.siguiente })

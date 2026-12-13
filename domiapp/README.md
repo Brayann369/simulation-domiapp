@@ -18,8 +18,8 @@ npm run dev        # http://localhost:5173 (también en la red local: ábrelo en
 
 En el navegador de escritorio la app se ve centrada como un teléfono de 430 px; para probar de verdad usa el modo dispositivo (390×844 o 360×740).
 
-- **Simulador** (`/sim`, solo en desarrollo, botón flotante): reloj (x1/x10/x60, +5 min, +1 h, día siguiente), entrar como cualquier cuenta, acciones del administrador y del negocio, escenarios (nadie acepta, falta el código, precio sin acuerdo…), comportamiento de los bots, bitácora y **Reiniciar todos los datos**.
-- **Dos teléfonos**: en `/sim` toca *Abrir otro teléfono* (o abre otra pestaña) y entra con otra cuenta. El guion completo está en `docs/demos/v4-v5.md`.
+- **Simulador** (`/sim`, solo en desarrollo, botón flotante): reloj (x1/x10/x60, +5 min, +1 h, día siguiente), entrar como cualquier cuenta, acciones del administrador y del negocio, escenarios (nadie acepta, falta el código, precio sin acuerdo…), comportamiento de los bots, bitácora y **Reiniciar todos los datos**. La sección **La Plaza** hace de panel de moderación ("Actuar como" la moderadora o el administrador) y trae los seis escenarios de la demo v10, los bots de La Plaza (prender, apagar y "Que actúen ya") y las métricas por municipio.
+- **Dos teléfonos**: en `/sim` toca *Abrir otro teléfono* (o abre otra pestaña) y entra con otra cuenta. El guion completo está en `docs/demos/v4-v5.md`; el de La Plaza, en `docs/demos/v10.md`.
 - **Catálogo de componentes**: `/design`.
 - **Diseños** (botón morado debajo del simulador, solo en desarrollo): cambia entre los diseños de la pantalla actual. El Diseño 1 es la vista original; los demás son clones en `src/disenos/<nombre de la ruta>/Diseno<N>.vue` (con el tipo si la ruta lo tiene, p. ej. `c-pedir.llevarme`) y se registran solos.
 
@@ -67,6 +67,7 @@ npm run e2e:ui      # Playwright con su interfaz, para depurar
 - `plaza-moderacion.spec.ts`: dos pestañas (Andrés y Laura). Laura hace la tercera denuncia de una publicación sospechosa y a Andrés se le quita del feed sin recargar; el filtro no deja comentar un insulto. Desde `/sim` se retira la publicación sancionando a su autor y se sanciona a Laura 7 días: a ella le cambia la pantalla sin recargar, puede leer pero no comentar ni publicar, y su cuenta sigue activa.
 - `plaza-alerta.spec.ts`: tres pestañas (Andrés, el domiciliario y `/sim`). El domiciliario envía un reporte; el administrador lo publica como noticia urgente desde `/sim`; a Andrés le llega la alerta sin recargar y abre la noticia con el crédito al domiciliario, que ve su reporte publicado con los $500 de descuento en el rodamiento.
 - `plaza-venta.spec.ts`: cuatro pestañas (Laura, Andrés, Carlos y `/sim` con *Nadie acepta*). Laura le escribe a Andrés por la bicicleta y pide que se la traigan; Andrés confirma con su dirección guardada; Laura pide el domicilio con el origen precargado; Carlos recibe la oferta sin la dirección y, al aceptar, la ve. Laura nunca la ve (RN-88).
+- `plaza-escenarios.spec.ts`: dos pestañas (Andrés y `/sim`). Un vecino bot nuevo publica en Comunidad y queda en revisión; al aprobarlo, Andrés lo ve sin recargar. La alcaldía publica urgentes hasta pasar el tope: a Andrés le llega la alerta y la tercera sale sin alerta. Los bots actúan a pedido y las métricas cuentan a Andrés entre quienes entraron hoy.
 - `sin-scroll-horizontal.spec.ts`: ninguna pantalla principal de los dos roles tiene scroll horizontal a 360 px, y ninguna etiqueta de la barra de pestañas se sale de su casilla.
 
 Todas fallan si aparece un error en la consola. Las teselas del mapa se sirven vacías para no depender de la red.

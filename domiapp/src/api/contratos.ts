@@ -14,6 +14,7 @@ import type {
   AutorPlaza,
   RolPlaza,
   EstadoReportePlaza,
+  MetricasPlaza,
   CargaAcarreo,
   VehiculoCarga,
   PreferenciasCompra,
@@ -1675,6 +1676,10 @@ export interface PlazaApi {
   cambiarRol(usuarioId: string, rol: RolPlaza): Promise<void>
   palabrasProhibidas(): Promise<string[]>
   guardarPalabrasProhibidas(lista: string[]): Promise<string[]>
+
+  // --- Métricas (Fase 6; moderador y administrador) ---
+  /** P13, sección 10: publicaciones por día, personas que entraron, compartidos y mandados desde el Mercado. */
+  metricas(municipioId: string): Promise<MetricasPlaza>
 }
 
 export interface Api {
