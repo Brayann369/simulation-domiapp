@@ -114,7 +114,8 @@ export function estadisticas(db: DB, usuarioId: string) {
 /** Mediana de minutos entre el primer mensaje del otro y la primera respuesta del trabajador, por chat. */
 function respuestaMediana(db: DB, usuarioId: string): number | undefined {
   const tiempos: number[] = []
-  for (const chat of db.chatsTrabajo.filter((c) => c.trabajadorId === usuarioId)) {
+  // V10: las conversaciones del Mercado de La Plaza no cuentan.
+  for (const chat of db.chatsTrabajo.filter((c) => c.trabajadorId === usuarioId && !c.plazaPublicacionId)) {
     const mensajes = db.mensajesTrabajo.filter((m) => m.chatId === chat.id && m.de !== 'sistema').sort((a, b) => a.en - b.en)
     const primero = mensajes.find((m) => m.de !== usuarioId)
     const respuesta = primero && mensajes.find((m) => m.de === usuarioId && m.en >= primero.en)

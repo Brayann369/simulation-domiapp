@@ -10,6 +10,7 @@ import { leer, type DB } from '../db'
 import { ahora } from '../clock'
 import { avisarUsuario, comoPrestador, copia, escribir, red, usuarioDeSesion } from './util'
 import * as N from './nucleo'
+import { conOrigenDeRecogida, enlazarMandado } from './plaza/mercado'
 
 function lado(u: Usuario): N.Lado {
   return esCliente(u) ? 'cliente' : 'prestador'
@@ -68,19 +69,27 @@ export const serviciosMock: ServiciosApi = {
     const db = leer()
     const u = usuarioDeSesion(db)
     soloCliente(u)
-    return N.cotizacion(db, u as Cliente, sol, ahora())
+    // V10, La Plaza (CU-102): el origen es la dirección que confirmó el vendedor (RN-88).
+    return N.cotizacion(db, u as Cliente, conOrigenDeRecogida(db, u.id, sol).sol, ahora())
   },
 
   async solicitar(sol) {
     await red()
+    let vendedor = ''
     const r = escribir((db) => {
       const u = usuarioDeSesion(db)
       soloCliente(u)
       const t = ahora()
-      const s = N.solicitar(db, u.id, sol, t)
+      const plaza = conOrigenDeRecogida(db, u.id, sol)
+      const s = N.solicitar(db, u.id, plaza.sol, t)
+      if (plaza.recogida) {
+        enlazarMandado(db, plaza.recogida, s, t)
+        vendedor = plaza.recogida.vendedorId
+      }
       return N.vista(db, s, 'cliente', t)
     })
     avisarUsuario(r.servicio.clienteId)
+    if (vendedor) avisarUsuario(vendedor)
     return r
   },
 

@@ -4,7 +4,8 @@
 // Fase 1: cola de revisión (CU-105). Fase 2: "Un vecino comenta". Fase 3: denuncias (CU-106), cuentas y
 // sanciones (CU-111), palabras prohibidas y bitácora, y el escenario "Denuncias". Fase 4: reportes de
 // domiciliarios (CU-107), fijar y urgente (CU-108, CU-109), verificación y roles (CU-110) y el escenario
-// "Accidente en el parque".
+// "Accidente en el parque". Fase 5: el Mercado (vencimientos y solicitudes de recogida) y los escenarios
+// "Venta con domicilio" y "Vencimiento".
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { mensajeDe, type DenunciasAgrupadasPlaza } from '@/api'
 import UiBadge from '@/design/UiBadge.vue'
@@ -18,6 +19,9 @@ import { fechaHora } from '@/domain/formato'
 import { ROLES_PLAZA, VERIFICACIONES } from '@/domain/rules/plaza/cuentas'
 import type { MotivoDenunciaPlaza, RolPlaza, TipoSancionPlaza, VerificacionPlaza } from '@/domain/types'
 import { useToasts } from '@/stores/toasts'
+import { plazaMercadoSim } from '@/mock/bots/plaza'
+import { diasParaVencer } from '@/domain/rules/plaza/mercado'
+import { ahora as ahoraSim } from '@/mock/clock'
 import { INSIGNIA, MOTIVO_DENUNCIA, NOMBRE_SECCION, TIPO_SANCION, hastaSancion } from '@/modules/plaza/textos'
 
 const toasts = useToasts()
@@ -217,6 +221,27 @@ function cambiarRol(id: string) {
   const rol = rolDe.value[id] ?? 'usuario'
   intentar(() => plazaNoticiasSim.cambiarRol(id, rol, actor.value), `Rol: ${NOMBRE_ROL[rol].toLowerCase()}`)
 }
+
+// --- Fase 5 ---
+const mercado = computed(() => (version.value, plazaMercadoSim.mercado()))
+const recogidas = computed(() => (version.value, plazaMercadoSim.recogidas()))
+const paraVender = ref('pl-m-bici')
+const ESTADO_RECOGIDA: Record<string, string> = { esperando_vendedor: 'espera al vendedor', confirmada: 'confirmada', rechazada: 'rechazada' }
+function diasQueFaltan(venceEn?: number) {
+  if (!venceEn) return ''
+  const d = diasParaVencer(venceEn, (version.value, ahoraSim()))
+  return d > 0 ? `vence en ${d} ${d === 1 ? 'día' : 'días'}` : 'vencida'
+}
+function ventaConDomicilio() {
+  try {
+    toasts.mostrar(plazaMercadoSim.ventaConDomicilio(paraVender.value))
+  } catch (e) {
+    toasts.mostrar(e instanceof Error ? e.message : mensajeDe(e), 'error')
+  }
+}
+function adelantar(dias: number) {
+  intentar(() => plazaMercadoSim.adelantarDias(dias), `Reloj adelantado ${dias} días`)
+}
 </script>
 
 <template>
@@ -410,6 +435,42 @@ function cambiarRol(id: string) {
         }}<template v-if="a.motivo"> ({{ a.motivo }})</template>
       </li>
     </ul>
+
+    <h3 class="mt-5 text-sm font-semibold">Mercado · CU-96, CU-97, CU-102, CU-112</h3>
+    <p class="mt-1 text-xs text-stone-500">
+      Vencen a los {{ P.diasVigenciaMercado }} días y se avisa {{ P.diasAvisoVencimiento }} antes (RN-73). Máximo {{ P.maxActivasMercado }} activas por persona y
+      {{ P.maxActivasMercadoNegocio }} por negocio (RN-72). Un vendedor o comprador sin teléfono abierto responde solo a los {{ P.segundosBotConfirmaRecogida }} s.
+    </p>
+    <ul class="mt-2 flex flex-col gap-1 text-xs text-stone-600" aria-label="Publicaciones del Mercado">
+      <li v-for="m in mercado" :key="m.id">
+        <span class="font-semibold">{{ m.titulo }}</span> · {{ m.vendedor }} · {{ m.estado }}<template v-if="m.estado === 'publicada'"> · {{ diasQueFaltan(m.venceEn) }}</template
+        ><template v-if="m.avisada"> · avisada</template>
+      </li>
+    </ul>
+    <p class="mt-3 text-xs font-semibold text-stone-500">Solicitudes de recogida</p>
+    <p v-if="!recogidas.length" class="mt-1 text-sm text-stone-500">Nadie ha pedido que le traigan algo todavía.</p>
+    <ul v-else class="mt-1 flex flex-col gap-1 text-xs text-stone-600" aria-label="Solicitudes de recogida">
+      <li v-for="r in recogidas" :key="r.id">
+        {{ r.comprador }} → {{ r.vendedor }}: <span class="font-semibold">{{ r.titulo }}</span> · {{ ESTADO_RECOGIDA[r.estado] ?? r.estado }}<template v-if="r.servicioId"> · mandado {{ r.servicioId }}</template>
+      </li>
+    </ul>
+
+    <h3 class="mt-5 text-sm font-semibold">Escenario: venta con domicilio</h3>
+    <p class="mt-1 text-xs text-stone-500">
+      Un vecino bot le escribe al vendedor y pide que se lo traigan. Entra como el vendedor (la bicicleta es de Andrés, "Cliente verificado") para confirmar la recogida; luego el
+      vecino pide el mandado y le llega a un domiciliario.
+    </p>
+    <select v-model="paraVender" aria-label="Publicación del Mercado para comprar" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
+      <option v-for="m in mercado.filter((x) => x.estado === 'publicada')" :key="m.id" :value="m.id">{{ m.titulo }} ({{ m.vendedor }})</option>
+    </select>
+    <UiButton class="mt-2" tamano="sm" variante="secundario" @click="ventaConDomicilio">Un vecino la compra</UiButton>
+
+    <h3 class="mt-5 text-sm font-semibold">Escenario: vencimiento</h3>
+    <p class="mt-1 text-xs text-stone-500">Adelanta el reloj de toda la simulación: con 27 días llegan los avisos; con 3 más, las publicaciones vencen y se pueden renovar desde Mis publicaciones.</p>
+    <div class="mt-2 flex flex-wrap gap-2">
+      <UiButton tamano="sm" variante="secundario" @click="adelantar(27)">Adelantar 27 días</UiButton>
+      <UiButton tamano="sm" variante="secundario" @click="adelantar(3)">Adelantar 3 días más</UiButton>
+    </div>
 
     <h3 class="mt-5 text-sm font-semibold">Un vecino comenta · CU-98</h3>
     <p class="mt-1 text-xs text-stone-500">Un vecino bot comenta la publicación elegida. Si es de la cuenta con la que entraste, te llega el aviso.</p>

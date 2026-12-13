@@ -12,8 +12,9 @@ import type { DB } from '../db'
  * 2: comentarios con respuestas y Me gusta de Andrés (Fase 2).
  * 3: palabras prohibidas y una publicación sospechosa con 2 denuncias (Fase 3).
  * 4: un reporte de domiciliario sin revisar (Fase 4).
+ * 5: colección de solicitudes de recogida del Mercado (Fase 5).
  */
-export const SEMILLA_PLAZA = 4
+export const SEMILLA_PLAZA = 5
 
 /** Fase 4: reporte sembrado, para que la cola de reportes no arranque vacía. */
 export const PLAZA_REPORTE_SEED = 'plr-hueco'
@@ -53,10 +54,10 @@ export const PLAZA_NEGOCIO = 'n-05'
 /** Publicación pendiente sembrada, para que la cola del moderador no arranque vacía. */
 export const PLAZA_PENDIENTE_SEED = 'pl-c-repuestos'
 
-export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'plazaDenuncias' | 'plazaSanciones' | 'plazaPalabras' | 'plazaReportes' | 'semillaPlaza'>
+export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'plazaDenuncias' | 'plazaSanciones' | 'plazaPalabras' | 'plazaReportes' | 'plazaRecogidas' | 'semillaPlaza'>
 
 export function coleccionesPlazaVacias(): ColeccionesPlaza {
-  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], plazaDenuncias: [], plazaSanciones: [], plazaPalabras: [], plazaReportes: [], semillaPlaza: 0 }
+  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], plazaDenuncias: [], plazaSanciones: [], plazaPalabras: [], plazaReportes: [], plazaRecogidas: [], semillaPlaza: 0 }
 }
 
 interface CuentaPlaza {

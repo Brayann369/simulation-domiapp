@@ -7,6 +7,7 @@ import { plazaInteraccionMock } from './interaccion'
 import { plazaDenunciasMock } from './denuncias'
 import { plazaNoticiasMock } from './noticias'
 import { plazaReportesMock } from './reportes'
+import { plazaMercadoMock } from './mercado'
 
 export const plazaMock: PlazaApi = {
   ...plazaPublicacionesMock,
@@ -15,4 +16,5 @@ export const plazaMock: PlazaApi = {
   ...plazaDenunciasMock,
   ...plazaNoticiasMock,
   ...plazaReportesMock,
+  ...plazaMercadoMock,
 }

@@ -2,6 +2,7 @@
 // CU-17, CU-18, CU-49 y sus variantes de V6: paquete (CU-44), llevarme y niño (CU-32, CU-33, CU-47),
 // mandado de compras (CU-43), pago o consignación (CU-45, CU-47) y acarreo (CU-48).
 // Pasos: lugares → detalles → (elegir responsable) → revisa y confirma.
+// V10, La Plaza (CU-102): con `?plaza=<solicitud>` el origen es "donde el vendedor" y no se cambia (RN-88).
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -37,6 +38,8 @@ import type { FormaPago, Municipio } from '@/domain/types'
 import { dinero } from '@/domain/formato'
 import { CONFIG } from '@/domain/config'
 import ElegirResponsable from './ElegirResponsable.vue'
+import AvisoRecogidaPlaza from '@/modules/plaza/AvisoRecogidaPlaza.vue'
+import { usePrecargaPlaza } from '@/modules/plaza/usePrecargaPlaza'
 import { distanciaTexto, esTipoPedido, nombresResponsables, PEDIDOS, TAMANO_CARGA, type TipoPedido } from './servicio'
 
 const route = useRoute()
@@ -94,6 +97,7 @@ const cargaTamano = ref<'pequeno' | 'mediano' | 'grande' | null>(null)
 const cargaFoto = ref<string | undefined>()
 
 const errores = ref<Record<string, string | null>>({})
+const { plazaRecogidaId, recogidaPlaza, errorPlaza } = usePrecargaPlaza(origen, descripcion)
 
 function reiniciar() {
   paso.value = 0
@@ -209,6 +213,7 @@ const solicitud = computed<SolicitudServicio | null>(() => {
     destino: destino.value,
     formaPago: formaPago.value,
     notas: notas.value.trim() || undefined,
+    plazaRecogidaId: t === 'paquete' ? plazaRecogidaId : undefined,
   }
   const nombreRecibe = recibe.value.trim()
   switch (t) {
@@ -469,7 +474,9 @@ const AVISO = 'flex gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-800'
           <p class="px-1 text-sm text-stone-500">Si no sabes dónde, el domiciliario compra en el centro.</p>
         </template>
         <template v-else>
+          <AvisoRecogidaPlaza v-if="tipo === 'paquete' && plazaRecogidaId" :etiqueta="etiquetas.origen" :recogida="recogidaPlaza" :error="errorPlaza" />
           <UiAddressPicker
+            v-else
             v-model="origen"
             :etiqueta="etiquetas.origen"
             marca="origen"

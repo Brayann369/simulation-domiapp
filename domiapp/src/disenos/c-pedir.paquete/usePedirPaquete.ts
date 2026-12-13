@@ -1,4 +1,5 @@
 // Lógica de "Recoger un paquete" que comparten los Diseños 2 y 3: pasos, validación, cotización y envío.
+// V10, La Plaza (CU-102): con `?plaza=<solicitud>` el origen es "donde el vendedor" y no se cambia (RN-88).
 import { computed, nextTick, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, ApiError, mensajeDe, type Cotizacion, type SolicitudServicio } from '@/api'
@@ -11,6 +12,7 @@ import { distanciaTexto } from '@/modules/cliente/servicio'
 import { useSesion } from '@/stores/sesion'
 import { useToasts } from '@/stores/toasts'
 import { grabandoAhora } from '../comun/useReferencia'
+import { usePrecargaPlaza } from '@/modules/plaza/usePrecargaPlaza'
 
 export type Paso = 'lugares' | 'detalles' | 'revisa'
 
@@ -47,6 +49,7 @@ export function usePedirPaquete({ unaPantalla = false } = {}) {
   const recibe = ref('')
   const notas = ref('')
   const paga = ref<Paquete['paga']>('cliente')
+  const { plazaRecogidaId, recogidaPlaza, errorPlaza } = usePrecargaPlaza(origen, descripcion)
 
   // ---------- respuestas rápidas: se suman al texto, separadas por comas ----------
   const partes = computed(() => descripcion.value.split(',').map((x) => x.trim()).filter(Boolean))
@@ -150,6 +153,7 @@ export function usePedirPaquete({ unaPantalla = false } = {}) {
       notas: notas.value.trim() || undefined,
       formaPago: 'directo',
       paquete: { paga: paga.value, referencia: sobrePaquete.value },
+      plazaRecogidaId,
     }
   })
 
@@ -215,7 +219,7 @@ export function usePedirPaquete({ unaPantalla = false } = {}) {
 
   // reactive() desenvuelve las refs: en la plantilla se usa `p.origen` directamente.
   return reactive({
-    sesion, municipio,
+    sesion, municipio, plazaRecogidaId, recogidaPlaza, errorPlaza,
     origen, destino, textoOrigen, textoDestino, descripcion, sobrePaquete, recibe, notas, paga,
     tieneRapida, tocarRapida,
     paso, pasos, pasoActual, errores, revisando, siguiente, atras,

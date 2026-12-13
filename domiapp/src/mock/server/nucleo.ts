@@ -6,6 +6,7 @@
 // V6: las diferencias por tipo (personas, niño, compras, pago, acarreo) salen de domain/rules/tipos.ts.
 // V7: servicios de tipo 'pedido' que crea el negocio (CU-40), programados (RN-19) y rutas
 // compartidas con varias entregas (CU-71). Lo propio del pedido vive en pedidosNucleo.ts.
+import { lugarDelVendedor } from '@/domain/rules/plaza/mercado'
 import type {
   ClientePublico,
   OfertaServicio,
@@ -793,7 +794,8 @@ export function vistaOferta(db: DB, s: Servicio, p: Prestador, t: number): Ofert
     servicioId: s.id,
     tipo: s.tipo,
     subtipo: s.subtipo,
-    origen: sinReferencia(s.origen),
+    // V10, La Plaza (RN-88): la dirección del vendedor solo la ve quien acepta.
+    origen: s.plaza ? lugarDelVendedor(s.origen, 'candidato') : sinReferencia(s.origen),
     destino: sinReferencia(s.destino),
     destinoPorDefinir: s.destinoPorDefinir,
     tarifaBase: s.tarifaBase,
@@ -1527,6 +1529,8 @@ function clientePublico(c: Cliente): ClientePublico {
 export function vista(db: DB, s: Servicio, lado: Lado, t: number, usuarioId?: string): VistaServicio {
   const servicio = copia(s)
   const quien = usuarioId ?? (lado === 'cliente' ? s.clienteId : s.prestadorId)
+  // V10, La Plaza (RN-88): el comprador no ve la dirección del vendedor.
+  if (lado === 'cliente' && s.plaza) servicio.origen = lugarDelVendedor(s.origen, 'comprador')
   if (lado === 'prestador') {
     servicio.codigos = { recogida: '', entrega: '' }
     if (servicio.entregas) servicio.entregas = servicio.entregas.map((e) => ({ ...e, codigo: '' }))

@@ -9,6 +9,7 @@ import { avanzarBusquedas } from '../server/servicios'
 import { correrBots } from './servicios'
 import { avanzarRutas, correrBotNegocios } from './negocios'
 import { correrBotTrabajos } from './trabajos'
+import { correrBotPlaza } from './plaza'
 
 export function tick(): void {
   const db = leer()
@@ -52,6 +53,9 @@ export function tick(): void {
 
   // V9: chats de Trabajos de quien no tiene un teléfono abierto y alertas "Avísame" (CU-77, CU-85).
   correrBotTrabajos(t)
+
+  // V10: vencimiento del Mercado de La Plaza y vendedores bot que confirman la recogida (CU-102, CU-112).
+  correrBotPlaza(t)
 
   // CU-50: cierre diario a la "medianoche" del reloj simulado (también tras "Día siguiente").
   cerrarDiasPendientes()

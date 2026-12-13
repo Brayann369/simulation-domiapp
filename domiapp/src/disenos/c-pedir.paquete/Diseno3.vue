@@ -11,6 +11,7 @@ import { referenciaVacia } from '@/domain/rules/llevarme'
 import VerReferencia from '@/modules/compartido/VerReferencia.vue'
 import { useToasts } from '@/stores/toasts'
 import Direccion3 from '../comun/Direccion3.vue'
+import AvisoRecogidaPlaza from '@/modules/plaza/AvisoRecogidaPlaza.vue'
 import HojaEnCurso from '../comun/HojaEnCurso.vue'
 import Referencia3 from '../comun/Referencia3.vue'
 import { usePuntoMapa } from '../comun/useDireccion'
@@ -167,7 +168,8 @@ const INFO = 'rounded-2xl border-l-4 border-turquesa bg-fondo p-3 text-sm text-n
 
           <div v-if="p.municipio" class="relative flex flex-col gap-6">
             <span class="absolute top-8 bottom-6 left-[11px] w-0.5 bg-marca-200" aria-hidden="true" />
-            <Direccion3 v-model="p.origen" v-model:texto="p.textoOrigen" :etiqueta="ETIQUETAS.origen" marca="origen" :municipio="p.municipio" :guardadas="p.sesion.cliente?.direcciones ?? []" :error="p.errores.origen" :aviso="AVISO_DIRECCION" :con-video="false" :data-error-lugar="p.errores.origen ? '' : undefined" @marcar="marcar('origen')" />
+            <AvisoRecogidaPlaza v-if="p.plazaRecogidaId" :etiqueta="ETIQUETAS.origen" :recogida="p.recogidaPlaza" :error="p.errorPlaza" />
+            <Direccion3 v-else v-model="p.origen" v-model:texto="p.textoOrigen" :etiqueta="ETIQUETAS.origen" marca="origen" :municipio="p.municipio" :guardadas="p.sesion.cliente?.direcciones ?? []" :error="p.errores.origen" :aviso="AVISO_DIRECCION" :con-video="false" :data-error-lugar="p.errores.origen ? '' : undefined" @marcar="marcar('origen')" />
             <Direccion3 v-model="p.destino" v-model:texto="p.textoDestino" :etiqueta="ETIQUETAS.destino" marca="destino" :municipio="p.municipio" :guardadas="p.sesion.cliente?.direcciones ?? []" :error="p.errores.destino" :aviso="AVISO_DIRECCION" :con-video="false" :data-error-lugar="p.errores.destino ? '' : undefined" @marcar="marcar('destino')" />
           </div>
           <UiSkeleton v-else alto="12rem" />

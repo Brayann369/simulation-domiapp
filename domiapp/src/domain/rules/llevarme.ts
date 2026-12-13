@@ -9,6 +9,7 @@ import type { CargaAcarreo, DireccionGuardada, Lugar, PagoEncargado, Paquete, Po
 import { conListaDetallada, empezoAComprar, resumenDeCompras, tarifaBaseCompras } from './compras'
 import { conPagoAbierto, DONDE_MAS_CERCA, resumenDePago } from './pago'
 import { conCargaDetallada, DESCARGA_POR_DEFINIR, resumenDeAcarreo } from './acarreo'
+import { TEXTO_DONDE_VENDEDOR } from './plaza/mercado'
 
 export const DESTINO_POR_DEFINIR = 'Destino por definir'
 export const TARIFA_BASE = CONFIG.tarifas.minimoPueblo
@@ -175,7 +176,9 @@ function resumenDePaquete(s: Servicio, paquete: Paquete): string {
     lineas.push(`${nombre}: ${l.texto}${l.sinPunto ? ' (no está en el mapa)' : ''}`)
     if (l.referencia?.texto) lineas.push(`Referencia de la ${de}: ${l.referencia.texto}`)
   }
-  lugar(s.origen, 'Recogida', 'recogida')
+  // V10, La Plaza (RN-88): el resumen lo ve también el comprador; el domiciliario ve la dirección en su pantalla.
+  if (s.plaza) lineas.push(`Recogida: ${TEXTO_DONDE_VENDEDOR}. La dirección está en tu pantalla del servicio.`)
+  else lugar(s.origen, 'Recogida', 'recogida')
   lugar(s.destino, 'Entrega', 'entrega')
   if (s.recibe) lineas.push(`Lo recibe: ${s.recibe.nombre}`)
   lineas.push(`Paga: ${NOMBRE_PAGA[paquete.paga].toLowerCase()}`)

@@ -9,6 +9,7 @@ import { estadoInicial, esModerador, publicaSinRevision, puedePublicarEn, seccio
 import { sancionActiva } from '@/domain/rules/plaza/sanciones'
 import { puedeMarcarUrgente } from '@/domain/rules/plaza/alertas'
 import { puedeReportar } from '@/domain/rules/plaza/reportes'
+import { errorLimiteActivas, errorPromocion, esPromocion } from '@/domain/rules/plaza/mercado'
 import { alertaSiSalio, aplicarUrgente, emitirAlerta } from './noticias'
 import { errorPublicacion, SECCIONES_PLAZA, type DatosAValidar } from '@/domain/rules/plaza/validacion'
 import type { MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza } from '@/domain/types'
@@ -96,6 +97,15 @@ export function crearPublicacion(db: DB, autor: PublicacionPlaza['autor'], munic
   if (d.urgente && (datos.seccion !== 'noticia' || !puedeMarcarUrgente(perfil)))
     throw new ApiError('no_permitido', 'Solo las entidades oficiales y el equipo de DomiApp marcan una noticia como urgente')
   exigirTextoPermitido(db, datos.titulo, datos.texto)
+  // Fase 5: RN-72 (activas en el Mercado) y RN-74 (una promoción al día).
+  if (datos.seccion === 'mercado') {
+    const e = errorLimiteActivas(db.plazaPublicaciones, autor, perfil)
+    if (e) throw new ApiError('limite_activas', e)
+  }
+  if (esPromocion(datos)) {
+    const e = errorPromocion(db.plazaPublicaciones, autor, t)
+    if (e) throw new ApiError('limite_promociones', e)
+  }
   const estado = estadoInicial(perfil)
   const p: PublicacionPlaza = {
     id,

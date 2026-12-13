@@ -37,6 +37,14 @@ const FRASES_INTERES = [
   'Me interesa, tengo mis propias herramientas. Quedo atento.',
 ]
 const FRASES_CONTRATANTE = ['Buenas, ¿usted está disponible esta semana?', 'Listo, ¿cuánto me cobraría?', 'Perfecto, quedamos así.', 'Gracias, le aviso.']
+// V10, La Plaza (CU-101): conversaciones del Mercado.
+const FRASES_VENDEDOR = [
+  '¡Hola! Sí, todavía lo tengo.',
+  'Ese es el precio, pero algo le rebajo si lo recoge hoy.',
+  'Listo. Si quiere, toque "Pedir que me lo traigan" y se lo mando con un domiciliario.',
+  'Con gusto, quedo pendiente.',
+]
+const FRASES_COMPRADOR = ['Buenas, ¿todavía lo tiene?', '¿Me lo deja en menos?', 'Listo, me interesa.', 'Gracias, quedo atento.']
 
 const RESENAS_BOT = ['Muy cumplido y ordenado. Lo recomiendo.', 'Buen trabajo, llegó a la hora que dijo.', 'Quedé contento con el resultado.', undefined]
 
@@ -173,7 +181,9 @@ export function pasoTrabajos(db: DB, t: number): Set<string> {
     }
     if (plan.hecho || t < plan.en) continue
     plan.hecho = true
-    const frases = quien === c.trabajadorId ? FRASES_TRABAJADOR : FRASES_CONTRATANTE
+    const frases = c.plazaPublicacionId
+      ? quien === c.trabajadorId ? FRASES_VENDEDOR : FRASES_COMPRADOR
+      : quien === c.trabajadorId ? FRASES_TRABAJADOR : FRASES_CONTRATANTE
     const propios = mensajes.filter((m) => m.de === quien).length
     agregarMensaje(db, c, quien, { tipo: 'texto', texto: frases[propios % frases.length]! }, t)
     avisar.add(ultimo.de)

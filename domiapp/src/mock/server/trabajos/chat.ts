@@ -2,6 +2,8 @@
 // abierto mientras la publicación esté activa o haya un trabajo sin calificar, y un chat que empezó en
 // un perfil, hasta 15 días sin mensajes (RN-52, decisión 23). El teléfono solo se comparte si cada
 // uno toca "Compartir mi número" (RN-51, decisión 24). Lo usan la API y los bots.
+// V10, La Plaza (CU-101): el mismo chat sirve para hablar con el vendedor de una publicación del
+// Mercado (`plazaPublicacionId`). Esas conversaciones no salen en Trabajos ni tienen "Contraté a".
 import type { NuevoMensajeTrabajo, ResumenChatTrabajo, TrabajosApi, VistaChatTrabajo } from '@/api/contratos'
 import { ApiError } from '@/api/errores'
 import { CONFIG } from '@/domain/config'
@@ -16,9 +18,13 @@ import { notificar } from '../notificar'
 import { avisarUsuario, copia, escribir, estadoEfectivo, red, usuarioDeSesion } from '../util'
 import { oficiosVisibles, perfilDe } from './nucleo'
 import { acuerdosDeChat, calificacionComoContratante, razonNoContratar, vistaAcuerdo } from './acuerdos'
+import { recogidaVista } from '../plaza/recogidaVista'
 
 const MAXIMO_TEXTO = 1000
 const AVISO_INICIO = 'Acuerden aquí el precio, la fecha y los detalles. DomiApp no cobra comisión ni interviene en el pago.'
+/** RN-83 */
+export const AVISO_INICIO_PLAZA =
+  'Acuerden aquí el precio y la forma de pago. DomiApp no participa en el pago: revisa el producto antes de pagar. Si quieres que te lo lleven, toca "Pedir que me lo traigan".'
 
 export function mensajesDe(db: DB, chatId: string): MensajeTrabajo[] {
   return db.mensajesTrabajo.filter((m) => m.chatId === chatId).sort((a, b) => a.en - b.en)
@@ -74,9 +80,9 @@ function textoDe(m: MensajeTrabajo): string {
   return m.texto ?? ''
 }
 
-function resumen(db: DB, c: ChatTrabajo, yo: string, t: number): ResumenChatTrabajo {
+export function resumen(db: DB, c: ChatTrabajo, yo: string, t: number): ResumenChatTrabajo {
   const soyTrabajador = c.trabajadorId === yo
-  const trabajador = db.usuarios.find((u) => u.id === c.trabajadorId)
+  const trabajador = c.plazaPublicacionId ? undefined : db.usuarios.find((u) => u.id === c.trabajadorId)
   const perfil = perfilDe(db, c.trabajadorId)
   const otro = soyTrabajador ? { id: c.contratante.id, ...nombreDeParte(db, c.contratante) } : { id: c.trabajadorId, ...nombreDeParte(db, { tipo: 'usuario', id: c.trabajadorId }) }
   const ultimo = mensajesDe(db, c.id).filter((m) => m.de !== 'sistema').at(-1)
@@ -89,8 +95,20 @@ function resumen(db: DB, c: ChatTrabajo, yo: string, t: number): ResumenChatTrab
     noLeidos: noLeidos(db, c, yo),
     abierto: estaAbierto(db, c, t),
     publicacion: publicacionDe(db, c),
+    plaza: plazaDe(db, c, yo),
   }
 }
+
+/** V10: la publicación del Mercado de la conversación, para el encabezado "Conversación sobre". */
+function plazaDe(db: DB, c: ChatTrabajo, yo: string): ResumenChatTrabajo['plaza'] {
+  if (!c.plazaPublicacionId) return undefined
+  const p = db.plazaPublicaciones.find((x) => x.id === c.plazaPublicacionId)
+  const foto = p?.medios.slice().sort((a, b) => a.orden - b.orden)[0]
+  return { publicacionId: c.plazaPublicacionId, titulo: p?.titulo ?? 'Publicación del Mercado', foto: foto?.refMiniatura, soyVendedor: c.trabajadorId === yo }
+}
+
+/** V10: conversación de La Plaza (CU-101). */
+export const esChatPlaza = (c: ChatTrabajo) => Boolean(c.plazaPublicacionId)
 
 function publicacionDe(db: DB, c: ChatTrabajo): ResumenChatTrabajo['publicacion'] {
   const p = c.publicacionId ? db.publicaciones.find((x) => x.id === c.publicacionId) : undefined
@@ -102,6 +120,7 @@ function motivoCerrado(db: DB, c: ChatTrabajo, t: number): string | undefined {
   if (c.cerradoPorReporte) return 'Este chat se cerró por un reporte.'
   if (db.acuerdosTrabajo.some((a) => a.chatId === c.id && a.estado === 'cerrado')) return 'El trabajo terminó y se cerró la calificación: el chat quedó en tu historial.'
   if (c.publicacionId) return 'La publicación se cerró: el chat quedó en tu historial.'
+  if (c.plazaPublicacionId) return `Pasaron ${CONFIG.trabajos.chatPerfilInactivoDias} días sin mensajes: la conversación quedó en tu historial. Si quieres seguir, escribe de nuevo desde la publicación.`
   return `Pasaron ${CONFIG.trabajos.chatPerfilInactivoDias} días sin mensajes: el chat quedó en tu historial. Si quieres seguir, escríbele de nuevo desde su perfil.`
 }
 
@@ -126,9 +145,22 @@ export function agregarMensaje(
   c.leidos[de] = mensajesDe(db, c.id).length
   if (avisar && !teniaPendientes && c.contratante.tipo === 'usuario') {
     const quien = nombreDeParte(db, de === c.trabajadorId ? { tipo: 'usuario', id: de } : c.contratante).nombre
-    notificar(db, otro, { tipo: 'trabajos', titulo: `Mensaje de ${quien}`, texto: textoDe(mensaje).slice(0, 80), ir: { name: 'trabajos-chat', params: { id: c.id } } }, t)
+    notificar(db, otro, { tipo: c.plazaPublicacionId ? 'plaza' : 'trabajos', titulo: `Mensaje de ${quien}`, texto: textoDe(mensaje).slice(0, 80), ir: { name: 'trabajos-chat', params: { id: c.id } } }, t)
   }
   return mensaje
+}
+
+/** V10, CU-101: conversación entre comprador y vendedor sobre una publicación, con el aviso de RN-83. */
+export function crearChatPlaza(db: DB, compradorId: string, vendedorId: string, publicacionId: string, t: number): ChatTrabajo {
+  const c: ChatTrabajo = { id: nuevoId('cht'), contratante: { tipo: 'usuario', id: compradorId }, trabajadorId: vendedorId, plazaPublicacionId: publicacionId, creadoEn: t, ultimoMensajeEn: t, leidos: {} }
+  db.chatsTrabajo.push(c)
+  db.mensajesTrabajo.push({ id: nuevoId('mt'), chatId: c.id, de: 'sistema', tipo: 'sistema', texto: AVISO_INICIO_PLAZA, en: t })
+  return c
+}
+
+/** V10: mensaje del sistema en una conversación (no cuenta como no leído ni reabre la inactividad). */
+export function mensajeDelSistema(db: DB, c: ChatTrabajo, texto: string, t: number): void {
+  db.mensajesTrabajo.push({ id: nuevoId('mt'), chatId: c.id, de: 'sistema', tipo: 'sistema', texto, en: t })
 }
 
 /** CU-77 paso 2: crea el chat de un perfil con el aviso de RN-62. */
@@ -197,7 +229,7 @@ export const chatTrabajosMock: MetodosChat = {
     const t = ahora()
     return copia(
       db.chatsTrabajo
-        .filter((c) => esParte(c, u.id))
+        .filter((c) => esParte(c, u.id) && !esChatPlaza(c))
         .map((c) => resumen(db, c, u.id, t))
         .sort((a, b) => Number(b.abierto) - Number(a.abierto) || (b.ultimo?.en ?? 0) - (a.ultimo?.en ?? 0)),
     )
@@ -223,7 +255,10 @@ export const chatTrabajosMock: MetodosChat = {
       compartiNumero: mensajesDe(db, chatId).some((m) => m.de === u.id && m.tipo === 'numero'),
       acuerdos: acuerdosDeChat(db, c.id).map((a) => vistaAcuerdo(db, a, u.id, t)),
     }
-    if (c.trabajadorId === u.id) {
+    if (esChatPlaza(c)) {
+      const r = db.plazaRecogidas.filter((x) => x.chatId === c.id).sort((a, b) => b.creadaEn - a.creadaEn)[0]
+      if (r) vista.recogida = recogidaVista(db, r, u.id)
+    } else if (c.trabajadorId === u.id) {
       vista.calificacionContratante = calificacionComoContratante(db, c.contratante)
     } else {
       vista.noPuedeContratar = razonNoContratar(db, c, t)

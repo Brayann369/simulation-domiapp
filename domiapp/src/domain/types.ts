@@ -539,6 +539,11 @@ export interface Servicio {
   negocioId?: Id
   origen: Lugar
   destino: Lugar
+  /**
+   * V10, La Plaza (CU-102): mandado para recoger algo del Mercado. El origen es la dirección del
+   * vendedor y el comprador no la ve (RN-88).
+   */
+  plaza?: { recogidaId: Id; publicacionId: Id }
   /** Qué se lleva o qué se necesita (p. ej. "Sobre con documentos"). */
   descripcion?: string
   /** Notas del cliente para el prestador. */
@@ -851,6 +856,11 @@ export interface ChatTrabajo {
   contratante: ParteTrabajos
   trabajadorId: Id
   publicacionId?: Id
+  /**
+   * V10, La Plaza (CU-101): conversación sobre una publicación del Mercado. `contratante` es el
+   * comprador y `trabajadorId` el vendedor; no hay oficios ni "Contraté a".
+   */
+  plazaPublicacionId?: Id
   creadoEn: Instante
   ultimoMensajeEn: Instante
   /** CU-77 3a: cerrado por un reporte. Los demás cierres se calculan (domain/rules/acuerdos.ts). */
@@ -1019,6 +1029,8 @@ export interface PublicacionPlaza {
   alertaEnviadaEn?: Instante
   /** Solo Mercado (RN-73). */
   venceEn?: Instante
+  /** RN-73: cuándo se avisó que vence en 3 días (se borra al renovar). */
+  avisoVencimientoEn?: Instante
   reporteOrigenId?: Id
   /** Crédito si viene de un reporte de domiciliario. */
   creditoReportero?: string
@@ -1118,6 +1130,29 @@ export interface ReportePlaza {
   revisadoPor?: Id
   revisadoEn?: Instante
   creadoEn: Instante
+}
+
+export type EstadoRecogidaPlaza = 'esperando_vendedor' | 'confirmada' | 'rechazada'
+
+/**
+ * CU-102: "Pedir que me lo traigan". El comprador la pide, el vendedor confirma dónde se recoge y el
+ * comprador pide el mandado con el flujo de siempre (el servidor pone esta dirección como origen).
+ */
+export interface SolicitudRecogidaPlaza {
+  id: Id
+  publicacionId: Id
+  compradorId: Id
+  vendedorId: Id
+  /** Conversación de La Plaza entre los dos (CU-101). */
+  chatId: Id
+  estado: EstadoRecogidaPlaza
+  /** RN-88: dónde se recoge. Solo la ven el vendedor y el domiciliario del mandado. */
+  direccion?: Lugar
+  motivoRechazo?: string
+  /** El mandado que pidió el comprador. */
+  servicioId?: Id
+  creadaEn: Instante
+  respondidaEn?: Instante
 }
 
 /** Lo que queda en la bitácora de moderación de La Plaza. `moderadorId` es 'sistema' en lo automático. */

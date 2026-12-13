@@ -12,6 +12,7 @@ import UiStepper from '@/design/UiStepper.vue'
 import { dinero } from '@/domain/formato'
 import VerReferencia from '@/modules/compartido/VerReferencia.vue'
 import Direccion2 from '../comun/Direccion2.vue'
+import AvisoRecogidaPlaza from '@/modules/plaza/AvisoRecogidaPlaza.vue'
 import HojaEnCurso from '../comun/HojaEnCurso.vue'
 import Referencia2 from '../comun/Referencia2.vue'
 import { AVISO_DIRECCION, ETIQUETAS, MAXIMO_DESCRIPCION, usePedirPaquete } from './usePedirPaquete'
@@ -41,7 +42,8 @@ const AVISO = 'flex gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-800'
     <!-- ===== Lugares ===== -->
     <template v-if="p.pasoActual === 'lugares'">
       <template v-if="p.municipio">
-        <Direccion2 v-model="p.origen" v-model:texto="p.textoOrigen" :etiqueta="ETIQUETAS.origen" marca="origen" :municipio="p.municipio" :guardadas="p.sesion.cliente?.direcciones ?? []" :error="p.errores.origen" :aviso="AVISO_DIRECCION" :con-video="false" :data-error-lugar="p.errores.origen ? '' : undefined" />
+        <AvisoRecogidaPlaza v-if="p.plazaRecogidaId" :etiqueta="ETIQUETAS.origen" :recogida="p.recogidaPlaza" :error="p.errorPlaza" />
+        <Direccion2 v-else v-model="p.origen" v-model:texto="p.textoOrigen" :etiqueta="ETIQUETAS.origen" marca="origen" :municipio="p.municipio" :guardadas="p.sesion.cliente?.direcciones ?? []" :error="p.errores.origen" :aviso="AVISO_DIRECCION" :con-video="false" :data-error-lugar="p.errores.origen ? '' : undefined" />
         <Direccion2 v-model="p.destino" v-model:texto="p.textoDestino" :etiqueta="ETIQUETAS.destino" marca="destino" :municipio="p.municipio" :guardadas="p.sesion.cliente?.direcciones ?? []" :error="p.errores.destino" :aviso="AVISO_DIRECCION" :con-video="false" :data-error-lugar="p.errores.destino ? '' : undefined" />
       </template>
       <template v-else>

@@ -13,6 +13,7 @@ import { esModerador, perfilInicial } from '@/domain/rules/plaza/niveles'
 import { nombreCategoria } from '@/domain/rules/plaza/validacion'
 import type { AccionModeracionPlaza, AutorPlaza, PerfilPlaza, PublicacionPlaza } from '@/domain/types'
 import { nuevoId, type DB } from '../../db'
+import { recogidaVista } from './recogidaVista'
 import { ahora } from '../../clock'
 
 export const mismoAutor = (a: AutorPlaza, b: AutorPlaza) => a.tipo === b.tipo && a.id === b.id
@@ -126,9 +127,23 @@ export function vista(db: DB, p: PublicacionPlaza, m: Mirada, t: number): Public
       comentar: Boolean(m.usuarioId) && !m.sancionado && admiteInteraccion(p),
       compartir: admiteInteraccion(p),
       denunciar: Boolean(m.usuarioId) && !propia && !m.sancionado && admiteInteraccion(p) && !yaDenunciada,
+      vender: propia && puedeTransicionar(p, 'vender', 'autor'),
+      renovar: propia && puedeTransicionar(p, 'renovar', 'autor'),
+      contactar: Boolean(m.usuarioId) && !propia && p.seccion === 'mercado' && p.estado === 'publicada' && p.autor.tipo === 'usuario',
     },
     yaDenuncie: yaDenunciada,
+    negocioId: p.autor.tipo === 'negocio' ? p.autor.id : undefined,
+    miRecogida: miRecogida(db, p, m.usuarioId),
   }
+}
+
+/** Fase 5 (CU-102): la última solicitud de quien mira como comprador de esa publicación. */
+function miRecogida(db: DB, p: PublicacionPlaza, usuarioId: string | undefined) {
+  if (!usuarioId || p.seccion !== 'mercado') return undefined
+  const r = db.plazaRecogidas
+    .filter((x) => x.publicacionId === p.id && x.compradorId === usuarioId)
+    .sort((a, b) => b.creadaEn - a.creadaEn)[0]
+  return r && recogidaVista(db, r, usuarioId)
 }
 
 /** CU-90: quién puede abrir una publicación (y sus comentarios). */

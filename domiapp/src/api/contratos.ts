@@ -32,6 +32,7 @@ import type {
   Calificacion,
   FormaPago,
   Lugar,
+  EstadoRecogidaPlaza,
   MensajeChat,
   Municipio,
   Oficio,
@@ -298,6 +299,12 @@ export interface SolicitudServicio {
   // --- "Mandado de compras" (Diseños 2 y 3) ---
   /** Si llega, los lugares salen de la lista, el destino puede no tener punto y el resumen se publica en el chat al aceptar. */
   preferenciasCompra?: PreferenciasCompra
+  // --- V10, La Plaza (CU-102) ---
+  /**
+   * Mandado para recoger algo del Mercado (solo "Recoger un paquete"): el servidor pone como origen la
+   * dirección que confirmó el vendedor, sin importar el `origen` que llegue (RN-88).
+   */
+  plazaRecogidaId?: string
 }
 
 /** CU-18 */
@@ -1006,6 +1013,11 @@ export interface ResumenChatTrabajo {
   abierto: boolean
   /** Entrega 4: el chat empezó con "Me interesa" en una publicación (CU-80). */
   publicacion?: { id: string; oficio: string; tipo: TipoPublicacion }
+  /**
+   * V10, La Plaza (CU-101): conversación sobre una publicación del Mercado. En ella no hay oficios ni
+   * "Contraté a"; `soyTrabajador` es true para el vendedor.
+   */
+  plaza?: { publicacionId: string; titulo: string; foto?: string; soyVendedor: boolean }
 }
 
 export interface VistaChatTrabajo extends ResumenChatTrabajo {
@@ -1023,6 +1035,8 @@ export interface VistaChatTrabajo extends ResumenChatTrabajo {
   noPuedeContratar?: string
   /** Decisión 25: solo cuando quien mira es el trabajador. */
   calificacionContratante?: ResumenContratante
+  /** V10, La Plaza (CU-102): la última solicitud de "Pedir que me lo traigan" de esta conversación. */
+  recogida?: RecogidaPlazaVista
 }
 
 /** CU-77 paso 3: texto, foto o nota de voz. */
@@ -1338,7 +1352,23 @@ export interface PublicacionPlazaVista {
   meGusta: boolean
   /** Quien mira ya la denunció (RN-78). */
   yaDenuncie: boolean
-  puede: { editar: boolean; eliminar: boolean; comentar: boolean; compartir: boolean; denunciar: boolean }
+  puede: {
+    editar: boolean
+    eliminar: boolean
+    comentar: boolean
+    compartir: boolean
+    denunciar: boolean
+    /** Fase 5 (CU-96): el autor, en una publicada del Mercado. */
+    vender?: boolean
+    /** Fase 5 (CU-97): el autor, en una vencida. */
+    renovar?: boolean
+    /** Fase 5 (CU-101, CU-102): otra persona, en una publicada del Mercado de un usuario. */
+    contactar?: boolean
+  }
+  /** Fase 5 (RN-74): promoción o producto de un negocio: el botón Pedir abre su tienda. */
+  negocioId?: string
+  /** Fase 5 (CU-102): la solicitud en curso o la última de quien mira, si la pidió. */
+  miRecogida?: RecogidaPlazaVista
 }
 
 /** CU-90. Los comentarios se piden aparte (`comentarios`). */
@@ -1518,6 +1548,28 @@ export interface NoticiaDesdeReporte {
   urgente?: boolean
 }
 
+/**
+ * Fase 5 (CU-102): "Pedir que me lo traigan". RN-88: el comprador nunca recibe la dirección del
+ * vendedor; `origen` le llega con un texto fijo y el punto aproximado.
+ */
+export interface RecogidaPlazaVista {
+  id: string
+  publicacion: { id: string; titulo: string; precio?: number | null; foto?: string }
+  chatId: string
+  estado: EstadoRecogidaPlaza
+  motivoRechazo?: string
+  soyVendedor: boolean
+  /** Nombre corto del otro (vendedor o comprador). */
+  otro: string
+  /** El vendedor ve la dirección completa; el comprador, "Donde el vendedor" y el punto aproximado. */
+  origen?: Lugar
+  servicioId?: string
+  /** Solo el comprador: la recogida está confirmada y todavía no pidió el mandado. */
+  puedePedirDomicilio: boolean
+  creadaEn: number
+  respondidaEn?: number
+}
+
 /** Evento `plaza:alerta`: lo reciben las pestañas con sesión en el municipio (CU-109). */
 export interface AlertaPlaza {
   municipioId: string
@@ -1546,6 +1598,10 @@ export interface PlazaApi {
   editar(publicacionId: string, cambios: CambiosPublicacionPlaza): Promise<PublicacionPlazaVista>
   /** CU-95: pasa a eliminada; el contenido se conserva (RN-87). */
   eliminar(publicacionId: string): Promise<void>
+  /** Fase 5, CU-96: solo el autor y solo una publicada del Mercado. */
+  marcarVendida(publicacionId: string): Promise<PublicacionPlazaVista>
+  /** Fase 5, CU-97, RN-73: una vencida vuelve por 30 días (cuenta para el límite de RN-72). */
+  renovar(publicacionId: string): Promise<PublicacionPlazaVista>
   /** CU-91: una vez, antes de la primera publicación. */
   aceptarReglas(): Promise<MiPerfilPlaza>
 
@@ -1564,6 +1620,17 @@ export interface PlazaApi {
   vistaPublica(publicacionId: string): Promise<PublicacionPlazaPublica | null>
   /** CU-103, RN-77, RN-78: con 3 de personas distintas se oculta solo (CU-113). */
   denunciar(d: NuevaDenunciaPlaza): Promise<{ oculto: boolean }>
+
+  // --- Mercado conectado (Fase 5) ---
+  /** CU-101: abre (o reutiliza) la conversación con el vendedor sobre esa publicación. RN-83. */
+  contactarVendedor(publicacionId: string): Promise<{ chatId: string }>
+  /** CU-102: le pide al vendedor que confirme la recogida (si ya hay una en curso, devuelve esa). */
+  pedirQueMeLoTraigan(publicacionId: string): Promise<RecogidaPlazaVista>
+  /** CU-102, el vendedor: confirma con la dirección donde se recoge, o dice que no. */
+  responderRecogida(solicitudId: string, acepta: boolean, direccion?: Lugar, motivo?: string): Promise<RecogidaPlazaVista>
+  recogida(solicitudId: string): Promise<RecogidaPlazaVista>
+  /** Conversaciones del Mercado (las de Trabajos no salen aquí), las abiertas y recientes primero. */
+  chats(): Promise<ResumenChatTrabajo[]>
 
   // --- Moderación (moderador y administrador) ---
   /** CU-105 */

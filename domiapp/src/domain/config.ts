@@ -251,6 +251,13 @@ export const CONFIG = {
     diasAvisoVencimiento: 3,
     /** RN-74 */
     maxPromocionesDiaNegocio: 1,
+    /**
+     * RN-88, supuesto del prototipo: el comprador y los domiciliarios que reciben la oferta ven el punto
+     * del vendedor redondeado a 3 decimales (unos 100 m), nunca la dirección.
+     */
+    decimalesPuntoAproximado: 3,
+    /** Supuesto del prototipo: el vendedor bot (sin teléfono abierto) confirma la recogida a los N segundos. */
+    segundosBotConfirmaRecogida: 20,
     /** RN-75 */
     maxAlertasDiaMunicipio: 2,
     horasFijadaUrgente: 6,

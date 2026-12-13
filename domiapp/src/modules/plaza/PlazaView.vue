@@ -5,7 +5,7 @@
 // moderador aparece sin recargar (evento `cambio`).
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Ban, ChevronDown, FileText, MapPin, Megaphone, Newspaper, PenLine } from 'lucide-vue-next'
+import { Ban, ChevronDown, FileText, MapPin, Megaphone, MessagesSquare, Newspaper, PenLine, Store } from 'lucide-vue-next'
 import { api } from '@/api'
 import type { PublicacionPlazaVista } from '@/api'
 import { CONFIG } from '@/domain/config'
@@ -48,6 +48,9 @@ const nombreMunicipio = computed(() => municipios.value?.find((m) => m.id === mu
 const hojaMunicipio = ref(false)
 
 const { datos: perfil } = useDatos(() => api.plaza.miPerfil())
+// Fase 5 (CU-101): conversaciones del Mercado, con los mensajes sin leer.
+const { datos: chats } = useDatos(() => api.plaza.chats())
+const sinLeer = computed(() => (chats.value ?? []).reduce((n, c) => n + c.noLeidos, 0))
 // RN-85: con una sanción vigente se lee, pero no se publica.
 const puedePublicar = computed(() => (perfil.value?.secciones.includes(seccion.value) ?? false) && !perfil.value?.sancion)
 
@@ -91,6 +94,10 @@ const VACIO: Record<string, string> = {
 <template>
   <UiTopBar titulo="La Plaza">
     <template #derecha>
+      <RouterLink :to="{ name: 'plaza-chats' }" class="relative flex size-11 items-center justify-center rounded-full text-stone-700 active:bg-stone-100" :aria-label="sinLeer ? `Mensajes del Mercado, ${sinLeer} sin leer` : 'Mensajes del Mercado'">
+        <MessagesSquare class="size-6" aria-hidden="true" />
+        <span v-if="sinLeer" class="absolute top-1 right-1 grid min-w-4.5 place-items-center rounded-full bg-marca-500 px-1 text-[11px] font-bold text-white" aria-hidden="true">{{ sinLeer }}</span>
+      </RouterLink>
       <RouterLink :to="{ name: 'plaza-mias' }" class="flex size-11 items-center justify-center rounded-full text-stone-700 active:bg-stone-100" aria-label="Mis publicaciones">
         <FileText class="size-6" aria-hidden="true" />
       </RouterLink>
@@ -159,7 +166,13 @@ const VACIO: Record<string, string> = {
     <UiEmptyState v-else-if="!vigente.items.length" :icono="Newspaper" :titulo="categoria ? 'Nada en esta categoría' : 'Todavía no hay publicaciones'" :texto="VACIO[seccion]" />
     <template v-else>
       <ul class="flex flex-col gap-3" :aria-label="`${NOMBRE_SECCION[seccion]} de ${nombreMunicipio}`">
-        <li v-for="p in vigente.items" :key="p.id"><TarjetaPublicacionPlaza :p="p" :ahora="ahora" /></li>
+        <li v-for="p in vigente.items" :key="p.id" class="flex flex-col gap-1.5">
+          <TarjetaPublicacionPlaza :p="p" :ahora="ahora" />
+          <!-- Fase 5 (RN-74): la promoción de un negocio lleva a su tienda -->
+          <UiButton v-if="p.negocioId && p.categoria.id === 'promociones' && sesion.cliente" tamano="sm" bloque @click="router.push({ name: 'c-negocio', params: { id: p.negocioId } })">
+            <Store class="size-4" aria-hidden="true" />Pedir en {{ p.autor.nombre }}
+          </UiButton>
+        </li>
       </ul>
       <UiButton v-if="vigente.siguiente" variante="secundario" tamano="md" bloque :cargando="cargandoMas" @click="cargarMas">Cargar más</UiButton>
     </template>

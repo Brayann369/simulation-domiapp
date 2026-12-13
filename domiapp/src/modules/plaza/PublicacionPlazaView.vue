@@ -2,7 +2,8 @@
 // V10 (P13, CU-90): detalle de una publicación. Fotos en carrusel, texto, precio en el Mercado y
 // contadores. El autor ve el estado con su motivo, Editar y Eliminar (CU-95). Fase 2: Me gusta (CU-99),
 // Compartir (CU-100) y comentarios (CU-98). Fase 3: Denunciar (CU-103) y, con una sanción vigente, sin
-// comentar (RN-85). Escribir al vendedor y Pedir que me lo traigan llegan en la 5.
+// comentar (RN-85). Fase 5: Escribir al vendedor, Pedir que me lo traigan, Marcar vendida, Renovar y el
+// Pedir de las promociones (AccionesMercadoPlaza).
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FileX, Flag, Heart, MapPin, MessageCircle, PenLine, Pin, Share2, Tag, Trash2, TriangleAlert } from 'lucide-vue-next'
@@ -24,6 +25,7 @@ import { useToasts } from '@/stores/toasts'
 import ComentariosPlaza from './ComentariosPlaza.vue'
 import HojaDenunciaPlaza from './HojaDenunciaPlaza.vue'
 import AutorPlaza from './AutorPlaza.vue'
+import AccionesMercadoPlaza from './AccionesMercadoPlaza.vue'
 import { ESTADO_PLAZA, NOMBRE_SECCION, textoPrecio, textoSancion } from './textos'
 
 const route = useRoute()
@@ -31,7 +33,7 @@ const router = useRouter()
 const ahora = useAhora(60_000)
 const id = String(route.params.id)
 
-const { datos: p, cargando, error } = useDatos(() => api.plaza.detalle(id))
+const { datos: p, cargando, error, cargar } = useDatos(() => api.plaza.detalle(id))
 const fotos = computed(() => (p.value?.medios ?? []).map((m, i) => ({ src: m.ref, alt: `Foto ${i + 1}` })))
 const precio = computed(() => textoPrecio(p.value?.precio))
 
@@ -140,6 +142,8 @@ async function eliminar() {
           <Flag class="size-5" :fill="p.yaDenuncie ? 'currentColor' : 'none'" aria-hidden="true" />
         </button>
       </div>
+
+      <AccionesMercadoPlaza :p="p" :ahora="ahora" @cambio="cargar" />
 
       <div v-if="p.puede.editar || p.puede.eliminar" class="flex flex-col gap-2">
         <UiButton v-if="p.puede.editar" variante="secundario" bloque @click="router.push({ name: 'plaza-publicar', query: { editar: p.id } })">

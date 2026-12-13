@@ -38,6 +38,8 @@ Cuerpo de error único, que el cliente convierte en `ApiError(codigo, mensaje)` 
 | `codigo_invalido`, `codigo_vencido` | 422 |
 | `espera_reenvio` | 429 (con `Retry-After`) |
 | `limite_reportes` (V10: el domiciliario ya envió los 5 reportes de La Plaza del día, RN-86) | 429 |
+| `limite_activas` (V10: ya tiene 5 publicaciones activas en el Mercado, o 10 si es negocio verificado, RN-72) | 429 |
+| `limite_promociones` (V10: el negocio ya publicó la promoción del día, RN-74) | 429 |
 | `red` | lo genera el cliente cuando no hay respuesta (sin HTTP) |
 | `almacenamiento_lleno` | solo existe en el mock (localStorage lleno) |
 
@@ -420,6 +422,26 @@ Una urgente queda fijada 6 horas. Si hay cupo (2 alertas por municipio al día, 
 | `reportesNuevos` | `GET /plaza/moderacion/reportes?municipio=` | — | `ReportePlazaVista[]` en `nuevo`, el más antiguo primero, con `domiciliario` | `no_permitido` (sin rol de moderador) |
 | `convertirReporte` | `POST /plaza/moderacion/reportes/:id/publicar` | `NoticiaDesdeReporte` (`categoria`, `texto`, `medios?` (por defecto las fotos del reporte), `urgente?` solo para el administrador) | `PublicacionPlazaVista` publicada en Noticias con `creditoReportero` ("Reportado por un domiciliario DomiApp", o con su nombre si lo eligió). La firma el administrador que la convierte o, si es un moderador, la cuenta del equipo de DomiApp. El reporte pasa a `publicado`, se marca el premio (RN-86) y se avisa al domiciliario (CU-107) | `no_permitido`, `transicion_invalida` (ya revisado), `datos_invalidos`, `no_encontrado` |
 | `descartarReporte` | `POST /plaza/moderacion/reportes/:id/descartar` | `{ motivo? }` | — Pasa a `descartado`, sin premio ni penalidad; se avisa al domiciliario | `no_permitido`, `transicion_invalida`, `no_encontrado` |
+
+Fase 5, Mercado conectado. Reglas en `domain/rules/plaza/mercado.ts`; valores en `CONFIG.plaza` (`maxActivasMercado`, `maxActivasMercadoNegocio`, `diasVigenciaMercado`, `diasAvisoVencimiento`, `maxPromocionesDiaNegocio`, `decimalesPuntoAproximado` y, solo en el simulador, `segundosBotConfirmaRecogida`). `publicar` valida además el límite de activas del Mercado (`limite_activas`) y la promoción del día (`limite_promociones`). `PublicacionPlazaVista` suma `puede.vender`, `puede.renovar` y `puede.contactar`, `negocioId?` (promoción o producto de un negocio: el botón Pedir abre `c-negocio`) y `miRecogida?` (la solicitud de quien mira como comprador).
+
+La conversación con el vendedor es el chat de Trabajos (`trabajos.chat`, `trabajos.enviar`, `trabajos.compartirNumero`) con `plazaPublicacionId`: comprador = `contratante`, vendedor = `trabajadorId`. `ResumenChatTrabajo` suma `plaza?` (`publicacionId`, `titulo`, `foto?`, `soyVendedor`) y `VistaChatTrabajo` suma `recogida?`. `trabajos.chats` ya no devuelve estas conversaciones; salen en `plaza.chats`. No tienen oficios ni acuerdos, y se cierran a los 15 días sin mensajes, como un chat de perfil.
+
+RN-88: la dirección del vendedor nunca llega al comprador. En `RecogidaPlazaVista.origen` y en el servicio que ve el comprador, el origen es `{ texto: 'Donde el vendedor (La Plaza)', punto }` con el punto redondeado a 3 decimales; igual en la oferta a los domiciliarios (`OfertaServicio.origen`). El domiciliario que acepta ve la dirección completa. El resumen del chat del servicio dice "Donde el vendedor" en la recogida. El servidor real debe aplicar las mismas reglas.
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `marcarVendida` | `POST /plaza/publicaciones/:id/vendida` | — | `PublicacionPlazaVista` en `vendida` (CU-96). Las solicitudes que esperaban al vendedor pasan a `rechazada` con "Ya se vendió" | `no_permitido` (no es el autor), `transicion_invalida` (no es del Mercado o no está publicada) |
+| `renovar` | `POST /plaza/publicaciones/:id/renovar` | — | `PublicacionPlazaVista` publicada con `venceEn` en 30 días (CU-97, RN-73) | `no_permitido`, `transicion_invalida` (no está vencida), `limite_activas` |
+| `contactarVendedor` | `POST /plaza/publicaciones/:id/conversacion` | — | `{ chatId }` (CU-101). Reutiliza la conversación abierta del comprador sobre esa publicación; si no hay, la crea con el aviso de RN-83 | `transicion_invalida` (propia, no publicada o no es del Mercado), `no_permitido` (es de un negocio: se pide en su tienda), `no_encontrado` |
+| `pedirQueMeLoTraigan` | `POST /plaza/publicaciones/:id/recogidas` | — | `RecogidaPlazaVista` en `esperando_vendedor` (CU-102). Si ya hay una en curso, devuelve esa. Crea la conversación si no existe, escribe el aviso en ella y notifica al vendedor | `no_permitido` (app de prestadores, o es de un negocio), `transicion_invalida`, `no_encontrado` |
+| `responderRecogida` | `POST /plaza/recogidas/:id/respuesta` | `{ acepta, direccion?: Lugar, motivo? }` | `RecogidaPlazaVista`: `confirmada` con la dirección (que solo ve el vendedor) o `rechazada` con el motivo. Avisa al comprador | `no_permitido` (no es el vendedor), `transicion_invalida` (ya respondida), `datos_invalidos` (sin dirección al aceptar), `no_encontrado` |
+| `recogida` | `GET /plaza/recogidas/:id` | — | `RecogidaPlazaVista` para el comprador o el vendedor; `puedePedirDomicilio` cuando está confirmada y sin mandado | `no_encontrado` (no existe o no es parte) |
+| `chats` | `GET /plaza/conversaciones` | — | `ResumenChatTrabajo[]` con `plaza`, las abiertas y más recientes primero | — |
+
+El mandado se pide con `servicios.cotizar` y `servicios.solicitar` de siempre ("Recoger un paquete"), con `SolicitudServicio.plazaRecogidaId`. El servidor ignora el `origen` que llegue y pone la dirección que confirmó el vendedor; el servicio queda con `plaza: { recogidaId, publicacionId }`, la solicitud con `servicioId`, y el vendedor recibe el código de recogida por la conversación. Errores: `no_encontrado` (la solicitud no es del cliente), `datos_invalidos` (no es "Recoger un paquete"), `no_permitido` (sin confirmar, o ya tiene mandado).
+
+El vencimiento corre en el servidor: a los 27 días de publicada avisa "Tu publicación vence en 3 días" una vez y a los 30 la pasa a `vencida` con otro aviso (CU-112). En el simulador lo hace el Temporizador.
 
 ## `tiempoReal` y `reloj`
 

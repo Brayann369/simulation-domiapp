@@ -4,6 +4,8 @@
 // decisión 24). Lo usan el contratante (app de clientes) y el trabajador (las dos apps).
 // Entrega 5: "Contraté a" (CU-82) y la tarjeta del acuerdo con terminar y calificar (CU-84). El
 // trabajador ve cómo califican a quien lo contrata (decisión 25).
+// V10, La Plaza (CU-101, CU-102): también es la conversación con el vendedor de una publicación del
+// Mercado. Entonces no hay oficios, perfil ni "Contraté a", y arriba va PanelChatPlaza.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Camera, ChevronRight, Flag, Handshake, Lock, Megaphone, Mic, Phone, SendHorizontal, Sparkles, Trash2, UserRound } from 'lucide-vue-next'
@@ -25,6 +27,7 @@ import TarjetaAcuerdo from './TarjetaAcuerdo.vue'
 import HojaContratar from './HojaContratar.vue'
 import HojaDespuesDeContratar from './HojaDespuesDeContratar.vue'
 import HojaReportar from './HojaReportar.vue'
+import PanelChatPlaza from '@/modules/plaza/PanelChatPlaza.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,7 +51,13 @@ watch(
 
 const RAPIDAS_CONTRATANTE = ['¿Está disponible?', '¿Cuánto cobra?', '¿Puede venir a mirar?']
 const RAPIDAS_TRABAJADOR = ['¿Para cuándo lo necesita?', '¿En qué sector es?', 'Paso a mirar sin compromiso']
-const rapidas = computed(() => (chat.value?.soyTrabajador ? RAPIDAS_TRABAJADOR : RAPIDAS_CONTRATANTE))
+const RAPIDAS_COMPRADOR = ['¿Todavía lo tiene?', '¿Me lo deja en menos?', '¿Dónde lo puedo ver?']
+const RAPIDAS_VENDEDOR = ['Sí, todavía lo tengo', 'Ese es el último precio', 'Ya se vendió']
+const rapidas = computed(() =>
+  chat.value?.plaza
+    ? chat.value.soyTrabajador ? RAPIDAS_VENDEDOR : RAPIDAS_COMPRADOR
+    : chat.value?.soyTrabajador ? RAPIDAS_TRABAJADOR : RAPIDAS_CONTRATANTE,
+)
 
 // ---------- enviar ----------
 const texto = ref('')
@@ -125,7 +134,7 @@ function cambiaDia(i: number): boolean {
   return i === 0 || fecha(ms[i]!.en) !== fecha(ms[i - 1]!.en)
 }
 
-const volver = computed(() => (sesion.prestador ? '/trabajos/chats' : true))
+const volver = computed(() => (chat.value?.plaza ? '/plaza/mensajes' : sesion.prestador ? '/trabajos/chats' : true))
 
 // ---------- Entrega 5: acuerdo ----------
 const hojaContratar = ref(false)
@@ -162,7 +171,7 @@ watch(
         <Flag class="size-5" aria-hidden="true" />
       </button>
       <button
-        v-if="!chat.soyTrabajador"
+        v-if="!chat.soyTrabajador && !chat.plaza"
         type="button"
         class="flex size-11 items-center justify-center rounded-full text-marca-600 active:bg-marca-50"
         aria-label="Ver su perfil"
@@ -183,6 +192,7 @@ watch(
   </UiEmptyState>
 
   <template v-else-if="chat">
+    <PanelChatPlaza v-if="chat.plaza" :chat="chat" @cambio="cargar" />
     <!-- CU-80: el chat que empezó con "Me interesa" lleva a la publicación -->
     <RouterLink
       v-if="chat.publicacion"
@@ -198,7 +208,7 @@ watch(
     </p>
 
     <!-- Decisión 25: el trabajador ve cómo califican a quien lo contrata -->
-    <p v-if="chat.soyTrabajador" class="border-b border-stone-100 bg-white px-4 py-2 text-xs text-stone-500">
+    <p v-if="chat.soyTrabajador && !chat.plaza" class="border-b border-stone-100 bg-white px-4 py-2 text-xs text-stone-500">
       <template v-if="chat.calificacionContratante">
         Como contratante: <span class="font-semibold text-stone-700">{{ chat.calificacionContratante.pagoPct }} %</span> pagó lo acordado ·
         <span class="font-semibold text-stone-700">{{ chat.calificacionContratante.tratoPct }} %</span> respetó el trato ({{ chat.calificacionContratante.total === 1 ? '1 trabajo' : `${chat.calificacionContratante.total} trabajos` }})
