@@ -23,6 +23,7 @@ const precio = computed(() => (props.p.tipo === 'empleo' ? props.p.empleo?.pago 
         </p>
         <UiBadge v-if="p.propia || p.estado !== 'activa'" class="shrink-0" :tono="ESTADO_PUBLICACION[p.estado].tono">{{ ESTADO_PUBLICACION[p.estado].texto }}</UiBadge>
         <UiBadge v-else-if="p.paraMi" class="shrink-0" tono="marca">Para ti</UiBadge>
+        <UiBadge v-if="p.enRevision" class="shrink-0" tono="alerta">En revisión</UiBadge>
       </div>
       <p class="mt-0.5 line-clamp-2 text-sm text-stone-700">{{ p.descripcion }}</p>
       <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-stone-500">

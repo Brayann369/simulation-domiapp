@@ -28,6 +28,8 @@ import type {
   MensajeTrabajo,
   EstadoAcuerdo,
   CalificacionTrabajador,
+  MotivoReporte,
+  ReporteTrabajos,
   CuandoPublicacion,
   EstadoPublicacion,
   MotivoCierrePublicacion,
@@ -1068,6 +1070,8 @@ export interface ResumenPublicacion {
   paraMi: boolean
   /** Decisión 25: cómo califican los trabajadores a quien publicó. Solo si quien mira es trabajador. */
   calificacionAutor?: ResumenContratante
+  /** Entrega 6 (RN-63): solo quien publicó. Está oculta por reportes hasta que el administrador la revise. */
+  enRevision?: boolean
 }
 
 /** CU-81: un interesado, como lo ve quien publicó (RN-58). */
@@ -1255,7 +1259,18 @@ export interface TrabajosApi {
   responderResena(acuerdoId: string, texto: string): Promise<VistaAcuerdo>
   /** Los acuerdos de quien tiene la sesión, como contratante o como trabajador: primero los pendientes. */
   misTrabajos(): Promise<VistaAcuerdo[]>
+
+  // --- Entrega 6: moderación (CU-86) ---
+  /**
+   * CU-86: reporta una publicación, un perfil o un chat. Con 3 reportes de usuarios distintos la
+   * publicación o el perfil se ocultan (RN-63); un reporte desde el chat lo cierra para los dos.
+   * Errores: no_permitido (lo propio, ya lo reportó, no es parte del chat), no_encontrado, datos_invalidos.
+   */
+  reportar(objetivo: ObjetivoReporte, motivo: MotivoReporte, texto?: string): Promise<void>
 }
+
+/** CU-86: qué se reporta. En un perfil, `id` es el usuario del trabajador. */
+export type ObjetivoReporte = ReporteTrabajos['objetivo']
 
 export interface Api {
   auth: AuthApi

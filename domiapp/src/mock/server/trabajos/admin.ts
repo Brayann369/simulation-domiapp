@@ -2,6 +2,7 @@
 // Entrega 2: selfies de los prestadores (RN-50, decisión 3) y registros asistidos (RN-64).
 // Entrega 4: el negocio publica un empleo (decisión 4) y las recomendaciones de hoy (RN-57).
 // Entrega 5: el negocio contrata a un interesado (decisión 4) y los acuerdos en curso (CU-82, CU-84).
+// Entrega 6: lista de oficios y sinónimos (CU-87), oficios escritos en "Otro" y reportes (CU-88).
 import type { DatosPublicacion, DatosRegistroAsistido } from '@/api/contratos'
 import { ApiError } from '@/api/errores'
 import { esPrestador } from '@/domain/types'
@@ -15,6 +16,14 @@ import { recibidasHoy } from '@/domain/rules/publicaciones'
 import { CONFIG } from '@/domain/config'
 import { agregarMensaje, chatAbiertoCon, crearChat } from './chat'
 import { contratarEnChat, razonNoContratar } from './acuerdos'
+import { describirObjetivo, marcarOculto, reportesDe, responsableDe } from './moderacion'
+import { oficiosVisibles } from './nucleo'
+import { admin } from '../admin'
+import { normalizar, oficiosParecidos, terminosDe } from '@/domain/rules/oficios'
+import { NOMBRE_MOTIVO_REPORTE } from '@/domain/rules/reportes'
+import type { ObjetivoReporte } from '@/api/contratos'
+import type { Oficio } from '@/domain/types'
+import type { DB } from '../../db'
 
 export interface SelfiePendiente {
   usuarioId: string
@@ -32,6 +41,52 @@ export interface AsistidoEnEspera {
   codigo: string
   porNombre: string
   en: number
+}
+
+/** Reportes pendientes de una misma cosa, para revisarlos juntos (CU-88). */
+export interface ReporteAgrupado {
+  objetivo: ObjetivoReporte
+  descripcion: string
+  /** Quien responde por lo reportado (sin valor si es un negocio). */
+  responsable?: string
+  oculto: boolean
+  reportes: { autor: string; motivo: string; texto?: string; en: number }[]
+}
+
+/** CU-87: el término ya lleva a otro oficio (un sinónimo no puede estar en dos). */
+function oficioConTermino(db: DB, termino: string, exceptoId?: string): Oficio | undefined {
+  const n = normalizar(termino)
+  return db.oficios.find((o) => o.id !== exceptoId && terminosDe(o).includes(n))
+}
+
+function oficioObligatorio(db: DB, id: string): Oficio {
+  const o = db.oficios.find((x) => x.id === id)
+  if (!o) throw new ApiError('no_encontrado', 'No encontramos ese oficio')
+  return o
+}
+
+function propuestoPendiente(db: DB, id: string) {
+  const p = db.oficiosPropuestos.find((x) => x.id === id)
+  if (!p) throw new ApiError('no_encontrado', 'No encontramos ese oficio')
+  if (p.estado !== 'pendiente') throw new ApiError('no_permitido', 'Ese oficio ya se revisó')
+  return p
+}
+
+/** Trabajadores que hoy aparecen con ese oficio (para avisar a los que dejan de aparecer). */
+function visiblesCon(db: DB, oficioId: string): Set<string> {
+  return new Set(
+    db.perfilesTrabajador.flatMap((p) => {
+      const u = db.usuarios.find((x) => x.id === p.usuarioId)
+      return u && oficiosVisibles(db, u, p).includes(oficioId) ? [u.id] : []
+    }),
+  )
+}
+
+/** Marca como atendidos (o descartados) los reportes pendientes de lo reportado. */
+function cerrarReportes(db: DB, objetivo: ObjetivoReporte, estado: 'descartado' | 'atendido') {
+  const pendientes = reportesDe(db, objetivo).filter((r) => r.estado === 'pendiente')
+  if (!pendientes.length) throw new ApiError('no_permitido', 'No hay reportes pendientes de esto')
+  for (const r of pendientes) r.estado = estado
 }
 
 export const trabajosAdmin = {
@@ -206,6 +261,236 @@ export const trabajosAdmin = {
           desde: a.terminadoEn ?? a.confirmadoEn ?? a.propuestoEn,
         })),
     )
+  },
+
+  // ---------- Entrega 6: CU-87 oficios y sinónimos ----------
+
+  /** CU-87: crea un oficio. El nombre y los sinónimos no pueden llevar ya a otro oficio. */
+  crearOficio(d: { nombre: string; categoria: string; sinonimos?: string[]; exigeVerificado?: boolean }) {
+    return escribir((db) => {
+      const nombre = d.nombre.trim()
+      const categoria = d.categoria.trim()
+      if (nombre.length < 3 || nombre.length > 60) throw new ApiError('datos_invalidos', 'Escribe el nombre del oficio')
+      if (!categoria) throw new ApiError('datos_invalidos', 'Elige la categoría')
+      const choca = oficioConTermino(db, nombre)
+      if (choca) throw new ApiError('no_permitido', `"${nombre}" ya lleva a ${choca.nombre}`)
+      const sinonimos = [...new Set((d.sinonimos ?? []).map((x) => x.trim()).filter(Boolean))]
+      for (const x of sinonimos) {
+        const otro = oficioConTermino(db, x)
+        if (otro) throw new ApiError('no_permitido', `"${x}" ya es de ${otro.nombre}`)
+      }
+      let id = normalizar(nombre).replace(/ /g, '-')
+      while (db.oficios.some((o) => o.id === id)) id += '-2'
+      const oficio: Oficio = { id, nombre, categoria, sinonimos, exigeVerificado: Boolean(d.exigeVerificado), activo: true }
+      db.oficios.push(oficio)
+      anotar(db, 'admin', `Oficio nuevo: ${nombre} (${categoria})`)
+      return copia(oficio)
+    })
+  },
+
+  /**
+   * CU-87: cambia nombre, categoría, "exige verificado" o lo desactiva. Al exigir el nivel
+   * verificado, los que dejan de aparecer reciben un aviso (RN-50).
+   */
+  editarOficio(id: string, c: { nombre?: string; categoria?: string; exigeVerificado?: boolean; activo?: boolean }) {
+    let avisar: string[] = []
+    escribir((db) => {
+      const o = oficioObligatorio(db, id)
+      const antes = visiblesCon(db, id)
+      if (c.nombre !== undefined) {
+        const nombre = c.nombre.trim()
+        if (nombre.length < 3 || nombre.length > 60) throw new ApiError('datos_invalidos', 'Escribe el nombre del oficio')
+        const choca = oficioConTermino(db, nombre, id)
+        if (choca) throw new ApiError('no_permitido', `"${nombre}" ya lleva a ${choca.nombre}`)
+        o.nombre = nombre
+      }
+      if (c.categoria !== undefined && c.categoria.trim()) o.categoria = c.categoria.trim()
+      if (c.exigeVerificado !== undefined) o.exigeVerificado = c.exigeVerificado
+      if (c.activo !== undefined) o.activo = c.activo
+      const despues = visiblesCon(db, id)
+      avisar = [...antes].filter((u) => !despues.has(u))
+      const t = ahora()
+      for (const u of avisar) {
+        notificar(
+          db,
+          u,
+          {
+            tipo: 'trabajos',
+            titulo: o.activo ? `Para aparecer como ${o.nombre.toLowerCase()} debes verificarte` : `Quitamos ${o.nombre.toLowerCase()} de la lista`,
+            texto: o.activo ? 'Ahora este oficio exige el nivel verificado. Verifica tu identidad para volver a aparecer.' : 'Ya no aparece en búsquedas. Puedes elegir otro oficio en tu perfil.',
+            ir: { name: 'trabajos-mi-perfil' },
+          },
+          t,
+        )
+      }
+      anotar(db, 'admin', `Oficio ${o.nombre} editado${c.exigeVerificado !== undefined ? ` (exige verificado: ${o.exigeVerificado ? 'sí' : 'no'})` : ''}${c.activo === false ? ' (desactivado)' : ''}`)
+    })
+    avisar.forEach(avisarUsuario)
+  },
+
+  /** CU-87: agrega una palabra que lleva al oficio (no puede llevar ya a otro). */
+  agregarSinonimo(id: string, texto: string) {
+    escribir((db) => {
+      const o = oficioObligatorio(db, id)
+      const limpio = texto.trim()
+      if (limpio.length < 2 || limpio.length > 40) throw new ApiError('datos_invalidos', 'Escribe la palabra')
+      const choca = oficioConTermino(db, limpio)
+      if (choca) throw new ApiError('no_permitido', choca.id === id ? `"${limpio}" ya lleva a ${o.nombre}` : `"${limpio}" ya es de ${choca.nombre}`)
+      o.sinonimos.push(limpio)
+      anotar(db, 'admin', `Sinónimo "${limpio}" agregado a ${o.nombre}`)
+    })
+  },
+
+  quitarSinonimo(id: string, texto: string) {
+    escribir((db) => {
+      const o = oficioObligatorio(db, id)
+      const n = normalizar(texto)
+      const antes = o.sinonimos.length
+      o.sinonimos = o.sinonimos.filter((x) => normalizar(x) !== n)
+      if (o.sinonimos.length === antes) throw new ApiError('no_encontrado', 'Ese sinónimo no está')
+      anotar(db, 'admin', `Sinónimo "${texto}" quitado de ${o.nombre}`)
+    })
+  },
+
+  // ---------- Entrega 6: oficios escritos en "Otro" (CU-72 3a, CU-87) ----------
+
+  propuestosPendientes() {
+    const db = leer()
+    return copia(
+      db.oficiosPropuestos
+        .filter((p) => p.estado === 'pendiente')
+        .map((p) => ({
+          id: p.id,
+          texto: p.texto,
+          usuario: db.usuarios.find((u) => u.id === p.usuarioId)?.nombre ?? p.usuarioId,
+          en: p.en,
+          parecidos: oficiosParecidos(p.texto, db.oficios).map((o) => ({ id: o.id, nombre: o.nombre })),
+        })),
+    )
+  },
+
+  /** Lo vuelve un oficio nuevo de la lista y el trabajador empieza a aparecer con él. */
+  aprobarPropuesto(id: string, categoria: string) {
+    let usuarioId = ''
+    escribir((db) => {
+      const p = propuestoPendiente(db, id)
+      const nombre = p.texto.trim().replace(/^./, (c) => c.toUpperCase())
+      const choca = oficioConTermino(db, nombre)
+      if (choca) throw new ApiError('no_permitido', `"${nombre}" ya lleva a ${choca.nombre}: únelo a ese oficio`)
+      if (!categoria.trim()) throw new ApiError('datos_invalidos', 'Elige la categoría')
+      let oficioId = normalizar(nombre).replace(/ /g, '-')
+      while (db.oficios.some((o) => o.id === oficioId)) oficioId += '-2'
+      db.oficios.push({ id: oficioId, nombre, categoria: categoria.trim(), sinonimos: [], exigeVerificado: false, activo: true })
+      p.estado = 'aprobado'
+      p.oficioId = oficioId
+      usuarioId = p.usuarioId
+      notificar(db, p.usuarioId, { tipo: 'trabajos', titulo: `Aprobamos tu oficio: ${nombre}`, texto: 'Ya apareces con él en las búsquedas.', ir: { name: 'trabajos-mi-perfil' } }, ahora())
+      anotar(db, 'admin', `Oficio "${nombre}" aprobado y agregado a la lista`)
+    })
+    avisarUsuario(usuarioId)
+  },
+
+  /** Lo une a un oficio que ya existe: el texto queda como sinónimo de ese oficio. */
+  unirPropuesto(id: string, oficioId: string) {
+    let usuarioId = ''
+    escribir((db) => {
+      const p = propuestoPendiente(db, id)
+      const o = oficioObligatorio(db, oficioId)
+      if (!o.activo) throw new ApiError('no_permitido', 'Ese oficio está desactivado')
+      const choca = oficioConTermino(db, p.texto)
+      if (choca && choca.id !== o.id) throw new ApiError('no_permitido', `"${p.texto}" ya lleva a ${choca.nombre}`)
+      if (!choca) o.sinonimos.push(p.texto.trim())
+      p.estado = 'unido'
+      p.oficioId = o.id
+      usuarioId = p.usuarioId
+      notificar(db, p.usuarioId, { tipo: 'trabajos', titulo: `Tu oficio quedó como ${o.nombre}`, texto: `"${p.texto}" ahora es parte de ${o.nombre}. Ya apareces en las búsquedas.`, ir: { name: 'trabajos-mi-perfil' } }, ahora())
+      anotar(db, 'admin', `Oficio "${p.texto}" unido a ${o.nombre}`)
+    })
+    avisarUsuario(usuarioId)
+  },
+
+  rechazarPropuesto(id: string, motivo: string) {
+    if (!motivo.trim()) throw new ApiError('datos_invalidos', 'Escribe el motivo')
+    let usuarioId = ''
+    escribir((db) => {
+      const p = propuestoPendiente(db, id)
+      p.estado = 'rechazado'
+      usuarioId = p.usuarioId
+      notificar(db, p.usuarioId, { tipo: 'trabajos', titulo: `No aprobamos "${p.texto}"`, texto: motivo.trim(), ir: { name: 'trabajos-mi-perfil' } }, ahora())
+      anotar(db, 'admin', `Oficio "${p.texto}" rechazado (${motivo.trim()})`)
+    })
+    avisarUsuario(usuarioId)
+  },
+
+  // ---------- Entrega 6: CU-88 reportes ----------
+
+  reportesPendientes(): ReporteAgrupado[] {
+    const db = leer()
+    const grupos = new Map<string, ReporteAgrupado>()
+    for (const r of db.reportesTrabajo) {
+      if (r.estado !== 'pendiente') continue
+      const clave = `${r.objetivo.tipo}:${r.objetivo.id}`
+      let g = grupos.get(clave)
+      if (!g) {
+        const responsable = responsableDe(db, r.objetivo)
+        const oculto =
+          r.objetivo.tipo === 'publicacion'
+            ? Boolean(db.publicaciones.find((p) => p.id === r.objetivo.id)?.oculta)
+            : r.objetivo.tipo === 'perfil'
+              ? Boolean(db.perfilesTrabajador.find((p) => p.usuarioId === r.objetivo.id)?.oculto)
+              : Boolean(db.chatsTrabajo.find((c) => c.id === r.objetivo.id)?.cerradoPorReporte)
+        g = { objetivo: r.objetivo, descripcion: describirObjetivo(db, r.objetivo), responsable: db.usuarios.find((u) => u.id === responsable)?.nombre, oculto, reportes: [] }
+        grupos.set(clave, g)
+      }
+      g.reportes.push({ autor: db.usuarios.find((u) => u.id === r.autorId)?.nombre ?? r.autorId, motivo: NOMBRE_MOTIVO_REPORTE[r.motivo], texto: r.texto, en: r.en })
+    }
+    return copia([...grupos.values()])
+  },
+
+  /** CU-88: no había motivo. Vuelve a mostrarse (el chat se abre de nuevo) y el conteo vuelve a cero. */
+  descartarReportes(objetivo: ObjetivoReporte) {
+    let avisar: string | undefined
+    escribir((db) => {
+      cerrarReportes(db, objetivo, 'descartado')
+      marcarOculto(db, objetivo, false)
+      avisar = responsableDe(db, objetivo)
+      anotar(db, 'admin', `Reportes descartados: ${describirObjetivo(db, objetivo)}`)
+    })
+    if (avisar) avisarUsuario(avisar)
+    avisarUsuario('_')
+  },
+
+  /** CU-88: la publicación se retira; el perfil queda oculto; el chat sigue cerrado. */
+  retirarReportado(objetivo: ObjetivoReporte) {
+    let avisar: string | undefined
+    escribir((db) => {
+      cerrarReportes(db, objetivo, 'atendido')
+      const t = ahora()
+      avisar = responsableDe(db, objetivo)
+      if (objetivo.tipo === 'publicacion') {
+        const p = db.publicaciones.find((x) => x.id === objetivo.id)
+        if (p) {
+          p.estado = 'retirada'
+          p.motivoCierre = 'retirada'
+          p.oculta = true
+          notificar(db, avisar, { tipo: 'trabajos', titulo: 'Retiramos tu publicación', texto: 'Revisamos los reportes y no cumple las normas de DomiApp.', ir: { name: 'trabajos-publicacion', params: { id: p.id } } }, t)
+        }
+      } else if (objetivo.tipo === 'perfil') {
+        marcarOculto(db, objetivo, true)
+        notificar(db, avisar, { tipo: 'trabajos', titulo: 'Tu perfil de trabajador quedó oculto', texto: 'Revisamos los reportes y no cumple las normas de DomiApp.', ir: { name: 'trabajos-mi-perfil' } }, t)
+      }
+      anotar(db, 'admin', `Retirado por reportes: ${describirObjetivo(db, objetivo)}`)
+    })
+    if (avisar) avisarUsuario(avisar)
+    avisarUsuario('_')
+  },
+
+  /** CU-88: retira lo reportado y suspende la cuenta de quien responde por ello (CU-59). */
+  suspenderReportado(objetivo: ObjetivoReporte) {
+    const responsable = responsableDe(leer(), objetivo)
+    if (!responsable) throw new ApiError('no_permitido', 'Lo publicó un negocio: retíralo en vez de suspender')
+    trabajosAdmin.retirarReportado(objetivo)
+    admin.suspender(responsable)
   },
 
   /** Publicaciones activas, para el simulador. */

@@ -10,6 +10,7 @@ import {
   CircleCheck,
   Clock,
   FileX,
+  Flag,
   Hammer,
   MapPin,
   MapPinned,
@@ -37,6 +38,7 @@ import { haceCuanto } from '@/domain/formato'
 import HojaMeInteresa from './HojaMeInteresa.vue'
 import ListaInteresados from './ListaInteresados.vue'
 import HojaDespuesDeContratar from './HojaDespuesDeContratar.vue'
+import HojaReportar from './HojaReportar.vue'
 import { ESTADO_PUBLICACION, textoCuando, textoPresupuesto, textoVence } from './formulario'
 
 const route = useRoute()
@@ -61,6 +63,7 @@ const MOTIVO: Record<string, string> = {
 const hojaInteres = ref(false)
 const hojaCerrar = ref(false)
 const hojaDespues = ref(false)
+const hojaReportar = ref(false)
 const contratado = computed(() => p.value?.listaInteresados?.find((i) => i.acuerdo && i.acuerdo !== 'propuesto' && i.acuerdo !== 'rechazado')?.trabajador.nombre ?? 'el trabajador')
 const accion = useAccion()
 
@@ -157,6 +160,10 @@ function irAlChat(chatId: string) {
 
     <!-- ===== Quien publicó ===== -->
     <template v-if="p.propia">
+      <!-- RN-63: oculta por reportes -->
+      <p v-if="p.enRevision && activa" class="rounded-2xl bg-amber-50 p-3 text-sm text-amber-950" role="status">
+        <span class="font-semibold">Tu publicación está en revisión.</span> Otros usuarios la reportaron: no se muestra hasta que DomiApp la revise. Los chats que ya tenías siguen abiertos.
+      </p>
       <p v-if="!activa && p.motivoCierre" class="rounded-2xl bg-stone-100 p-3 text-sm text-stone-700">{{ MOTIVO[p.motivoCierre] }}</p>
       <button
         v-if="p.motivoCierre === 'contratado' && sesion.cliente"
@@ -218,6 +225,10 @@ function irAlChat(chatId: string) {
         <p class="mt-1 text-sm text-stone-600">Crea tu perfil de trabajador para postularte a ofertas como esta.</p>
         <UiButton tamano="md" variante="secundario" class="mt-3" @click="router.push({ name: 'trabajos-oficios' })">Además tengo un oficio</UiButton>
       </section>
+      <!-- CU-86 -->
+      <button type="button" class="flex min-h-11 items-center gap-2 self-start text-sm font-medium text-stone-500 active:text-peligro" @click="hojaReportar = true">
+        <Flag class="size-4" aria-hidden="true" />Reportar publicación
+      </button>
     </template>
   </main>
 
@@ -231,6 +242,7 @@ function irAlChat(chatId: string) {
   <HojaMeInteresa v-if="p" v-model="hojaInteres" :publicacion-id="p.id" :oficio="p.oficio.nombre" @enviado="irAlChat" />
 
   <HojaDespuesDeContratar v-model="hojaDespues" :nombre="contratado" />
+  <HojaReportar v-if="p && !p.propia" v-model="hojaReportar" :objetivo="{ tipo: 'publicacion', id: p.id }" @listo="router.replace(sesion.prestador ? '/p/trabajos' : '/c/trabajos?seccion=ofertas')" />
 
   <UiBottomSheet v-model="hojaCerrar" titulo="¿Ya conseguiste a alguien?">
     <p class="text-stone-600">La publicación se cierra y les avisamos a los interesados. Los chats quedan en tu historial.</p>

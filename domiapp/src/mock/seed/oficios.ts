@@ -10,7 +10,7 @@ const CATEGORIAS: [categoria: string, filas: Fila[]][] = [
     [
       ['albanil', 'Albañil / maestro de obra', ['maestro', 'obra', 'construcción', 'pañete', 'pañetar', 'enchape', 'enchapar', 'ladrillo', 'mampostería']],
       ['ayudante-construccion', 'Ayudante de construcción', ['obrero', 'ayudante', 'peón']],
-      ['pintor', 'Pintor', ['pintura', 'pintar casas', 'estuco']],
+      ['pintor', 'Pintor', ['pintura', 'pintar', 'pintar casas', 'estuco']],
       ['plomero', 'Plomero', ['fontanero', 'plomería', 'tubería']],
       ['electricista', 'Electricista', ['instalaciones eléctricas', 'luz', 'cableado']],
       ['carpintero', 'Carpintero', ['ebanista', 'muebles', 'madera', 'puertas']],

@@ -107,6 +107,34 @@ const interesadosNegocios = computed(() => (version.value, trabajosAdmin.interes
 const enCurso = computed(() => (version.value, trabajosAdmin.acuerdosEnCurso()))
 const ESTADO_ACUERDO: Record<string, string> = { propuesto: 'Espera respuesta', rechazado: 'No aceptó', confirmado: 'Acordado', terminado: 'Terminado', cerrado: 'Cerrado' }
 
+// --- Entrega 6 (CU-86, CU-87, CU-88) ---
+const reportes = computed(() => (version.value, trabajosAdmin.reportesPendientes()))
+const propuestos = computed(() => (version.value, trabajosAdmin.propuestosPendientes()))
+const nombresCategorias = computed(() => [...new Set(oficios.value.map((o) => o.categoria))])
+const unirA = ref<Record<string, string>>({})
+const categoriaNueva = ref<Record<string, string>>({})
+const motivoRechazo = ref<Record<string, string>>({})
+const TIPO_OBJETIVO: Record<string, string> = { publicacion: 'Publicación', perfil: 'Perfil', chat: 'Chat' }
+
+const oficioElegido = ref('albanil')
+const oficio = computed(() => oficios.value.find((o) => o.id === oficioElegido.value))
+const sinonimoNuevo = ref('')
+function agregarSinonimo() {
+  intentar(() => {
+    trabajosAdmin.agregarSinonimo(oficioElegido.value, sinonimoNuevo.value)
+    sinonimoNuevo.value = ''
+  }, 'Sinónimo agregado')
+}
+const nuevoOficio = ref({ nombre: '', categoria: '', sinonimos: '', exigeVerificado: false })
+function crearOficio() {
+  intentar(() => {
+    const n = nuevoOficio.value
+    const o = trabajosAdmin.crearOficio({ nombre: n.nombre, categoria: n.categoria || nombresCategorias.value[0]!, sinonimos: n.sinonimos.split(','), exigeVerificado: n.exigeVerificado })
+    nuevoOficio.value = { nombre: '', categoria: '', sinonimos: '', exigeVerificado: false }
+    oficioElegido.value = o.id
+  }, 'Oficio creado')
+}
+
 const EJEMPLOS = ['pañete', 'cotero', 'señora del aseo', 'plomeo', 'Busco maestro para una habitación', 'empanadas']
 </script>
 
@@ -235,6 +263,98 @@ const EJEMPLOS = ['pañete', 'cotero', 'señora del aseo', 'plomeo', 'Busco maes
       <label class="flex flex-col gap-1">Pago<input v-model="empleo.pago" class="rounded-lg bg-stone-100 px-2 py-2" /></label>
     </div>
     <UiButton tamano="sm" class="mt-2" @click="publicarEmpleo">Publicar el empleo</UiButton>
+
+    <h3 class="mt-4 text-sm font-semibold">Reportes · CU-88</h3>
+    <p class="mt-1 text-xs text-stone-500">Con {{ CONFIG.trabajos.reportesParaOcultar }} reportes de personas distintas, la publicación o el perfil se ocultan (RN-63). Un reporte desde el chat lo cierra para los dos.</p>
+    <p v-if="!reportes.length" class="mt-1 text-sm text-stone-500">No hay reportes pendientes.</p>
+    <div v-for="g in reportes" :key="`${g.objetivo.tipo}:${g.objetivo.id}`" class="mt-2 rounded-2xl bg-stone-50 p-3 text-sm">
+      <p class="flex flex-wrap items-center gap-1.5">
+        <UiBadge tono="neutro">{{ TIPO_OBJETIVO[g.objetivo.tipo] }}</UiBadge>
+        <UiBadge v-if="g.oculto" tono="alerta">{{ g.objetivo.tipo === 'chat' ? 'Cerrado' : 'Oculto' }}</UiBadge>
+        <span class="font-semibold">{{ g.reportes.length }} {{ g.reportes.length === 1 ? 'reporte' : 'reportes' }}</span>
+      </p>
+      <p class="mt-1">{{ g.descripcion }}</p>
+      <p v-if="g.responsable" class="text-xs text-stone-500">Responde: {{ g.responsable }}</p>
+      <ul class="mt-1 list-disc pl-5 text-xs text-stone-600">
+        <li v-for="(r, i) in g.reportes" :key="i">{{ r.autor }}: {{ r.motivo }}<span v-if="r.texto"> («{{ r.texto }}»)</span> · {{ fechaHora(r.en) }}</li>
+      </ul>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <UiButton tamano="sm" variante="secundario" @click="intentar(() => trabajosAdmin.descartarReportes(g.objetivo), 'Reportes descartados: vuelve a mostrarse')">Descartar</UiButton>
+        <UiButton v-if="g.objetivo.tipo !== 'chat'" tamano="sm" variante="secundario" @click="intentar(() => trabajosAdmin.retirarReportado(g.objetivo), 'Retirado')">Retirar</UiButton>
+        <UiButton v-if="g.responsable" tamano="sm" variante="peligro" @click="intentar(() => trabajosAdmin.suspenderReportado(g.objetivo), 'Cuenta suspendida')">Suspender</UiButton>
+      </div>
+    </div>
+
+    <h3 class="mt-4 text-sm font-semibold">Oficios escritos en «Otro» · CU-87</h3>
+    <p v-if="!propuestos.length" class="mt-1 text-sm text-stone-500">No hay oficios por revisar.</p>
+    <div v-for="o in propuestos" :key="o.id" class="mt-2 rounded-2xl bg-stone-50 p-3 text-sm">
+      <p><strong>«{{ o.texto }}»</strong> <span class="text-xs text-stone-500">· {{ o.usuario }} · {{ fechaHora(o.en) }}</span></p>
+      <div class="mt-2 flex items-center gap-2">
+        <select v-model="unirA[o.id]" :aria-label="`Oficio al que se une ${o.texto}`" class="min-w-0 flex-1 rounded-lg bg-white px-2 py-2">
+          <option :value="undefined" disabled>Unir a…</option>
+          <option v-for="x in o.parecidos" :key="`p-${x.id}`" :value="x.id">{{ x.nombre }} (parecido)</option>
+          <option v-for="x in oficios.filter((y) => y.activo)" :key="x.id" :value="x.id">{{ x.nombre }}</option>
+        </select>
+        <UiButton tamano="sm" :deshabilitado="!unirA[o.id]" @click="intentar(() => trabajosAdmin.unirPropuesto(o.id, unirA[o.id]!), 'Unido: le avisamos al trabajador')">Unir</UiButton>
+      </div>
+      <div class="mt-2 flex items-center gap-2">
+        <select v-model="categoriaNueva[o.id]" :aria-label="`Categoría para ${o.texto}`" class="min-w-0 flex-1 rounded-lg bg-white px-2 py-2">
+          <option :value="undefined" disabled>Categoría…</option>
+          <option v-for="c in nombresCategorias" :key="c" :value="c">{{ c }}</option>
+        </select>
+        <UiButton tamano="sm" variante="secundario" :deshabilitado="!categoriaNueva[o.id]" @click="intentar(() => trabajosAdmin.aprobarPropuesto(o.id, categoriaNueva[o.id]!), 'Aprobado como oficio nuevo')">Aprobar</UiButton>
+      </div>
+      <div class="mt-2 flex items-center gap-2">
+        <input v-model="motivoRechazo[o.id]" placeholder="Motivo del rechazo" :aria-label="`Motivo para rechazar ${o.texto}`" class="min-w-0 flex-1 rounded-lg bg-white px-3 py-2" />
+        <UiButton tamano="sm" variante="peligro" @click="intentar(() => trabajosAdmin.rechazarPropuesto(o.id, motivoRechazo[o.id] ?? ''), 'Rechazado: le avisamos al trabajador')">Rechazar</UiButton>
+      </div>
+    </div>
+
+    <h3 class="mt-4 text-sm font-semibold">Lista de oficios · CU-87</h3>
+    <select v-model="oficioElegido" aria-label="Oficio para editar" class="mt-2 w-full rounded-lg bg-stone-100 px-2 py-2 text-sm">
+      <option v-for="o in oficios" :key="o.id" :value="o.id">{{ o.nombre }}{{ o.activo ? '' : ' (desactivado)' }}</option>
+    </select>
+    <div v-if="oficio" class="mt-2 rounded-2xl bg-stone-50 p-3 text-sm">
+      <p class="text-xs text-stone-500">{{ oficio.categoria }}</p>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <UiButton tamano="sm" :variante="oficio.exigeVerificado ? 'primario' : 'secundario'" @click="intentar(() => trabajosAdmin.editarOficio(oficio!.id, { exigeVerificado: !oficio!.exigeVerificado }), oficio.exigeVerificado ? 'Ya no exige verificado' : 'Ahora exige verificado')">
+          {{ oficio.exigeVerificado ? 'Exige verificado ✓' : 'Exigir verificado' }}
+        </UiButton>
+        <UiButton tamano="sm" :variante="oficio.activo ? 'secundario' : 'primario'" @click="intentar(() => trabajosAdmin.editarOficio(oficio!.id, { activo: !oficio!.activo }), oficio.activo ? 'Oficio desactivado' : 'Oficio activado')">
+          {{ oficio.activo ? 'Desactivar' : 'Activar' }}
+        </UiButton>
+      </div>
+      <p class="mt-3 text-xs font-semibold text-stone-500">Sinónimos</p>
+      <div class="mt-1 flex flex-wrap gap-1.5">
+        <button
+          v-for="x in oficio.sinonimos"
+          :key="x"
+          type="button"
+          class="min-h-9 rounded-full bg-white px-3 text-xs ring-1 ring-stone-200"
+          :aria-label="`Quitar el sinónimo ${x}`"
+          @click="intentar(() => trabajosAdmin.quitarSinonimo(oficio!.id, x), 'Sinónimo quitado')"
+        >
+          {{ x }} ✕
+        </button>
+      </div>
+      <form class="mt-2 flex gap-2" @submit.prevent="agregarSinonimo">
+        <input v-model="sinonimoNuevo" placeholder="Nueva palabra (ej.: rebocar)" aria-label="Sinónimo nuevo" class="min-w-0 flex-1 rounded-lg bg-white px-3 py-2" />
+        <UiButton tamano="sm" tipo="submit" :deshabilitado="!sinonimoNuevo.trim()">Agregar</UiButton>
+      </form>
+    </div>
+    <details class="mt-2 text-sm">
+      <summary class="min-h-11 cursor-pointer py-2 font-semibold">Crear un oficio</summary>
+      <div class="flex flex-col gap-2">
+        <input v-model="nuevoOficio.nombre" placeholder="Nombre" aria-label="Nombre del oficio nuevo" class="rounded-lg bg-stone-100 px-3 py-2" />
+        <select v-model="nuevoOficio.categoria" aria-label="Categoría del oficio nuevo" class="rounded-lg bg-stone-100 px-2 py-2">
+          <option value="" disabled>Categoría</option>
+          <option v-for="c in nombresCategorias" :key="c" :value="c">{{ c }}</option>
+        </select>
+        <input v-model="nuevoOficio.sinonimos" placeholder="Sinónimos separados por coma" aria-label="Sinónimos del oficio nuevo" class="rounded-lg bg-stone-100 px-3 py-2" />
+        <label class="flex min-h-11 items-center gap-2"><input v-model="nuevoOficio.exigeVerificado" type="checkbox" class="size-5" />Exige el nivel verificado</label>
+        <UiButton tamano="sm" class="self-start" :deshabilitado="!nuevoOficio.nombre.trim()" @click="crearOficio">Crear oficio</UiButton>
+      </div>
+    </details>
 
     <h3 class="mt-4 text-sm font-semibold">Selfies por revisar · RN-50</h3>
     <p v-if="!selfies.length" class="mt-1 text-sm text-stone-500">No hay selfies de prestadores por revisar.</p>

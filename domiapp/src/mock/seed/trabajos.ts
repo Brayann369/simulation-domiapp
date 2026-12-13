@@ -3,16 +3,16 @@
 // quien ya usa la demo (decisión 28 del plan).
 import { TIEMPO } from '@/domain/config'
 import { medianocheDe } from '@/domain/rules/trabajadores'
-import type { AcuerdoTrabajo, ChatTrabajo, Cliente, MensajeTrabajo, PerfilTrabajador, Publicacion, Usuario } from '@/domain/types'
+import type { AcuerdoTrabajo, ChatTrabajo, Cliente, MensajeTrabajo, PerfilTrabajador, Publicacion, ReporteTrabajos, Usuario } from '@/domain/types'
 import type { DB } from '../db'
 import { oficiosIniciales } from './oficios'
 
 /**
  * Versión de los datos sembrados de Trabajos.
  * 1: lista de oficios · 2: trabajadores con sus acuerdos y reseñas (entrega 2) ·
- * 3: publicaciones (entrega 4).
+ * 3: publicaciones (entrega 4) · 4: reportes, "Tejedora" pendiente y sinónimos nuevos (entrega 6).
  */
-export const SEMILLA_TRABAJOS = 3
+export const SEMILLA_TRABAJOS = 4
 
 /** Cuentas demo de Trabajos (entrega 2). */
 export const CLIENTE_CON_OFICIO = 'c-oficio'
@@ -58,9 +58,16 @@ export function sembrarTrabajos(db: Partial<ColeccionesTrabajos> & Pick<DB, 'usu
     if (db[k] === undefined) (db as Record<string, unknown>)[k] = vacias[k]
   }
   const oficios = db.oficios!
-  for (const o of oficiosIniciales()) if (!oficios.some((x) => x.id === o.id)) oficios.push(o)
+  const previa = db.semillaTrabajos ?? 0
+  for (const o of oficiosIniciales()) {
+    const actual = oficios.find((x) => x.id === o.id)
+    if (!actual) oficios.push(o)
+    // Antes de la entrega 6 nadie podía editar la lista: se agregan los sinónimos nuevos ("pintar").
+    else if (previa < 4) for (const x of o.sinonimos) if (!actual.sinonimos.includes(x)) actual.sinonimos.push(x)
+  }
   sembrarTrabajadores(db as ColeccionesTrabajos & Pick<DB, 'usuarios'>, ahora)
   sembrarPublicaciones(db as ColeccionesTrabajos & Pick<DB, 'usuarios'>, ahora)
+  sembrarModeracion(db as ColeccionesTrabajos & Pick<DB, 'usuarios'>, ahora)
   db.semillaTrabajos = SEMILLA_TRABAJOS
 }
 
@@ -469,5 +476,52 @@ function sembrarPublicaciones(db: ColeccionesTrabajos & Pick<DB, 'usuarios'>, ah
       { id: `${chatId}-1`, chatId, de: 'c-tr-03', tipo: 'texto', texto, en },
     )
     p1.interesados.push({ trabajadorId: 'c-tr-03', mensaje: texto, en, chatId })
+  }
+}
+
+// ---------- entrega 6: moderación ----------
+
+/**
+ * Una oferta sospechosa con 2 reportes (el tercero de un usuario distinto la oculta, RN-63), el
+ * perfil de Gustavo con 1 reporte y "Tejedora", escrito en "Otro" por Ana Belén, esperando revisión.
+ */
+function sembrarModeracion(db: ColeccionesTrabajos & Pick<DB, 'usuarios'>, ahora: number): void {
+  const existe = (id: string) => db.usuarios.some((u) => u.id === id)
+  if (!db.publicaciones.some((p) => p.id === 'pub-seed-5') && existe('c-bot-6')) {
+    const creada = ahora - 20 * TIEMPO.HORA
+    db.publicaciones.push({
+      id: 'pub-seed-5',
+      autor: { tipo: 'usuario', id: 'c-bot-6' },
+      tipo: 'empleo',
+      oficioId: 'recolector',
+      municipioId: 'barbosa',
+      descripcion: 'Se necesitan recolectores de café para finca en el Huila. Transporte y alojamiento gratis, $150.000 diarios. Escriba ya, cupos limitados.',
+      sector: 'El Centro',
+      cuando: { tipo: 'semana' },
+      empleo: { cupos: 10, horario: 'Todo el día', pago: '$150.000 diarios' },
+      fotos: [],
+      estado: 'activa',
+      creadaEn: creada,
+      venceEn: creada + 7 * TIEMPO.DIA,
+      renovaciones: 0,
+      interesados: [],
+      notificadosA: [],
+    })
+  }
+  const reportes: ReporteTrabajos[] = [
+    { id: 'rep-seed-1', autorId: 'c-bot-1', objetivo: { tipo: 'publicacion', id: 'pub-seed-5' }, motivo: 'oferta_falsa', en: ahora - 10 * TIEMPO.HORA, estado: 'pendiente' },
+    { id: 'rep-seed-2', autorId: 'c-bot-3', objetivo: { tipo: 'publicacion', id: 'pub-seed-5' }, motivo: 'cobro', texto: 'Me pidieron consignar $80.000 para el transporte.', en: ahora - 4 * TIEMPO.HORA, estado: 'pendiente' },
+    { id: 'rep-seed-3', autorId: 'c-bot-2', objetivo: { tipo: 'perfil', id: 'c-tr-09' }, motivo: 'ofensas', texto: 'Me respondió con groserías cuando le pregunté el precio.', en: ahora - 2 * TIEMPO.DIA, estado: 'pendiente' },
+  ]
+  for (const r of reportes) {
+    const objetivoExiste = r.objetivo.tipo === 'publicacion' ? db.publicaciones.some((p) => p.id === r.objetivo.id) : db.perfilesTrabajador.some((p) => p.usuarioId === r.objetivo.id)
+    if (!db.reportesTrabajo.some((x) => x.id === r.id) && objetivoExiste && existe(r.autorId)) db.reportesTrabajo.push(r)
+  }
+
+  const ana = db.perfilesTrabajador.find((p) => p.usuarioId === 'c-tr-07')
+  const propuestoId = 'op-seed-tejedora'
+  if (ana && !db.oficiosPropuestos.some((o) => o.id === propuestoId) && ana.oficios.length < 3) {
+    db.oficiosPropuestos.push({ id: propuestoId, texto: 'Tejedora', usuarioId: 'c-tr-07', en: ahora - 30 * TIEMPO.HORA, estado: 'pendiente' })
+    ana.oficios.push({ propuestoId, anios: 20 })
   }
 }

@@ -66,7 +66,7 @@ describe('CU-78 Publicar', () => {
     const e = await codigoDe(api.trabajos.publicar(datos({ descripcion: 'Se necesitan ayudantes, pague $20.000 de inscripción para empezar' })))
     expect(e?.codigo).toBe('texto_no_permitido')
     expect(e?.mensaje).toContain('("inscripción")')
-    expect(leer().publicaciones).toHaveLength(4)
+    expect(leer().publicaciones).toHaveLength(5)
   })
 
   it('valida fotos, fecha y empleo; el domiciliario no publica (decisión 5)', async () => {
@@ -276,7 +276,7 @@ describe('Bots y Ofertas (RN-65)', () => {
 
   it('Ofertas muestra las de su municipio (no las propias) y "Para mí" las de sus oficios', async () => {
     await como('c-basico')
-    expect((await api.trabajos.ofertas()).map((p) => p.id).sort()).toEqual(['pub-seed-1', 'pub-seed-2', 'pub-seed-3', 'pub-seed-4'])
+    expect((await api.trabajos.ofertas()).map((p) => p.id).sort()).toEqual(['pub-seed-1', 'pub-seed-2', 'pub-seed-3', 'pub-seed-4', 'pub-seed-5'])
     expect(await api.trabajos.ofertas({ paraMi: true })).toEqual([])
     expect((await codigoDe(api.trabajos.ofertasParaMi()))?.codigo).toBe('no_encontrado')
     await api.trabajos.publicar(datos())

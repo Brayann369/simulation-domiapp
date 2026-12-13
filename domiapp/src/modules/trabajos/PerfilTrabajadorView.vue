@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // CU-76 Ver perfil y reseñas de un trabajador, con "Escribir" (CU-77). El teléfono no aparece
-// (RN-51). "Reportar" (CU-86) llega en la entrega 6.
+// (RN-51). "Reportar perfil" (CU-86, entrega 6).
+import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MessageCircle, UserX } from 'lucide-vue-next'
+import { Flag, MessageCircle, UserX } from 'lucide-vue-next'
 import { api } from '@/api'
 import UiTopBar from '@/design/UiTopBar.vue'
 import UiButton from '@/design/UiButton.vue'
@@ -11,12 +12,14 @@ import UiSkeleton from '@/design/UiSkeleton.vue'
 import { useDatos } from '@/composables/useDatos'
 import { useAccion } from '@/composables/useAccion'
 import PerfilPublicoTrabajador from './PerfilPublicoTrabajador.vue'
+import HojaReportar from './HojaReportar.vue'
 
 const route = useRoute()
 const router = useRouter()
 const id = String(route.params.id)
 const { datos: t, cargando, error } = useDatos(() => api.trabajos.perfilTrabajador(id))
 const { cargando: abriendo, ejecutar } = useAccion()
+const hojaReportar = ref(false)
 
 async function escribir() {
   if (t.value?.chatId) return void router.push({ name: 'trabajos-chat', params: { id: t.value.chatId } })
@@ -35,6 +38,9 @@ async function escribir() {
     <template v-else>
       <p v-if="t.esYo" class="mb-4 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900">Este es tu perfil, como lo ven los demás.</p>
       <PerfilPublicoTrabajador :t="t" />
+      <button v-if="!t.esYo" type="button" class="mt-6 flex min-h-11 items-center gap-2 text-sm font-medium text-stone-500 active:text-peligro" @click="hojaReportar = true">
+        <Flag class="size-4" aria-hidden="true" />Reportar perfil
+      </button>
     </template>
   </main>
 
@@ -43,4 +49,6 @@ async function escribir() {
       <MessageCircle class="size-5" aria-hidden="true" />{{ t.chatId ? 'Ver el chat' : `Escribirle a ${t.nombre.split(' ')[0]}` }}
     </UiButton>
   </div>
+
+  <HojaReportar v-model="hojaReportar" :objetivo="{ tipo: 'perfil', id }" @listo="router.replace({ name: 'c-trabajos' })" />
 </template>

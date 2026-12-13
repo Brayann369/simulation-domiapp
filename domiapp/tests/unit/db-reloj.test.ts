@@ -20,13 +20,15 @@ describe('base simulada', () => {
     expect(db.negocios).toHaveLength(10)
     expect(db.direcciones.length).toBeGreaterThanOrEqual(40)
     expect(db.servicios.length).toBeGreaterThan(0)
-    // V9: lista de oficios de P12, 13 trabajadores sembrados y 4 publicaciones (entrega 4).
+    // V9: lista de oficios de P12, 13 trabajadores sembrados, 5 publicaciones (entregas 4 y 6) y 3 reportes.
     expect(db.version).toBe(DB_VERSION)
     expect(db.oficios).toHaveLength(37)
     expect(db.perfilesTrabajador).toHaveLength(13)
-    expect(db.publicaciones.map((p) => p.id)).toEqual(['pub-seed-1', 'pub-seed-2', 'pub-seed-3', 'pub-seed-4'])
+    expect(db.publicaciones.map((p) => p.id)).toEqual(['pub-seed-1', 'pub-seed-2', 'pub-seed-3', 'pub-seed-4', 'pub-seed-5'])
     // Solo la del muro trae un interesado (cada publicación con sus propias listas).
-    expect(db.publicaciones.map((p) => p.interesados.length)).toEqual([1, 0, 0, 0])
+    expect(db.publicaciones.map((p) => p.interesados.length)).toEqual([1, 0, 0, 0, 0])
+    expect(db.reportesTrabajo).toHaveLength(3)
+    expect(db.oficiosPropuestos.map((o) => o.texto)).toEqual(['Tejedora'])
   })
 
   it('V9: una base de la versión 9 pasa a la 10 sin perder datos', () => {

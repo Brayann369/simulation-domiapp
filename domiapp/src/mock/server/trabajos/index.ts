@@ -9,6 +9,7 @@ import { busquedaTrabajosMock } from './busqueda'
 import { chatTrabajosMock } from './chat'
 import { publicacionesTrabajosMock } from './publicaciones'
 import { acuerdosTrabajosMock } from './acuerdos'
+import { moderacionTrabajosMock } from './moderacion'
 
 export const trabajosMock: TrabajosApi = {
   async oficios() {
@@ -20,4 +21,5 @@ export const trabajosMock: TrabajosApi = {
   ...chatTrabajosMock,
   ...publicacionesTrabajosMock,
   ...acuerdosTrabajosMock,
+  ...moderacionTrabajosMock,
 }

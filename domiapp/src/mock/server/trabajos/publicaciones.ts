@@ -92,6 +92,7 @@ function resumenDe(db: DB, p: Publicacion, u: Usuario): ResumenPublicacion {
     paraMi: esParaTrabajador(db, u, p),
     // Decisión 25: la calificación como contratante solo la ven los trabajadores.
     calificacionAutor: !esAutor(p, u.id) && perfilDe(db, u.id) ? calificacionComoContratante(db, p.autor) : undefined,
+    enRevision: esAutor(p, u.id) && p.oculta ? true : undefined,
   }
 }
 
@@ -450,6 +451,7 @@ export const publicacionesTrabajosMock: MetodosPublicaciones = {
       const { p } = propiaDeSesion(db, publicacionId)
       if (p.estado !== 'activa') throw new ApiError('no_permitido', 'Esta publicación ya está cerrada')
       if (p.ampliada) throw new ApiError('no_permitido', 'Ya la ampliaste a los municipios cercanos')
+      if (p.oculta) throw new ApiError('no_permitido', 'Tu publicación está en revisión')
       p.ampliada = true
       notificados = recomendar(db, p, ahora()).notificados
       anotar(db, 'sistema', `Publicación de ${nombreOficio(db, p.oficioId)} ampliada a municipios cercanos: ${notificados.length} trabajador(es) más`)

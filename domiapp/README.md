@@ -38,6 +38,8 @@ En la pantalla de entrada (o en `/sim` → *Entrar como…*) se entra en un toqu
 | Domiciliario con deuda de rodamiento | Jhon Fredy Lozano | — | bloqueo por rodamiento y pago (CU-51, CU-52) |
 | Domiciliario pendiente de aprobación | Camilo Herrera Niño | 310 100 0012 | pantalla de espera y aprobación desde `/sim` |
 | Conductor de carga | Héctor Murillo Ávila | 310 200 0001 | activarse y hacer acarreos |
+| Cliente con oficio (albañil) | Ramiro Galvis Ortiz | 301 100 0000 | Trabajos como trabajador: recibir chats y recomendaciones, "Me interesa", aceptar una contratación y responder reseñas |
+| Domiciliario con oficio (cargue y descargue) | Óscar Téllez Ríos | 310 100 0006 | la pestaña Trabajos y "Ofertas para mí" en la app de prestadores |
 
 Cuentas sociales simuladas: Google (`andres.pardo@gmail.com`, ya registrada; `nuevo.usuario@gmail.com`, nueva) y Apple (`privado.12ab@privaterelay.appleid.com`, nueva).
 
@@ -56,6 +58,7 @@ npm run e2e:ui      # Playwright con su interfaz, para depurar
 
 - `bienvenida.spec.ts`: bienvenida → entrar como cliente desde `/sim` → inicio con el mapa; aviso "Sin conexión".
 - `dos-telefonos.spec.ts`: dos pestañas del mismo navegador (cliente y domiciliario). Reinicia los datos, activa *Nadie acepta*, el cliente pide un paquete y Carlos lo acepta, llega, valida un código errado y los dos códigos, y lo finaliza.
+- `trabajos-dos-telefonos.spec.ts`: dos pestañas (Laura y Ramiro). Laura publica que busca albañil, Ramiro toca "Me interesa", Laura lo contrata, él acepta, marcan el trabajo terminado y se califican.
 - `sin-scroll-horizontal.spec.ts`: ninguna pantalla principal de los dos roles tiene scroll horizontal a 360 px.
 
 Todas fallan si aparece un error en la consola. Las teselas del mapa se sirven vacías para no depender de la red.

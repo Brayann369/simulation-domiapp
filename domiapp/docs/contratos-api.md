@@ -337,7 +337,13 @@ Entrega 5, acuerdo y calificación:
 
 Cuando los dos se califican el acuerdo pasa a `cerrado`. Un proceso periódico pregunta "¿Ya terminó?" a los 30 días de confirmado, lo marca terminado 7 días después si nadie responde (decisión 22) y cierra la calificación a los 15 días de terminado; el chat pasa entonces al historial (RN-52). `VistaChatTrabajo` trae `acuerdos`, `puedeContratar` y `noPuedeContratar` para quien contrata y `calificacionContratante` para el trabajador; `ResumenPublicacion.calificacionAutor` solo viene cuando quien mira tiene perfil de trabajador; `InteresadoVista.acuerdo` y `VistaPublicacion.contratados` son para quien publicó. El negocio contrata desde su panel.
 
-Los reportes llegan en la entrega 6 de la v9.
+Entrega 6, moderación:
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `reportar` | `POST /trabajos/reportes` | `{ objetivo: { tipo: 'publicacion' \| 'perfil' \| 'chat', id }, motivo, texto? }` (`texto` obligatorio con `otro`, hasta 300) | — Desde un chat, lo cierra para los dos con un mensaje del sistema. Un perfil o una publicación se ocultan con 3 reportes pendientes de personas distintas (RN-63) y a quien responde le llega un aviso | `no_permitido` (lo propio, un chat ajeno, ya lo reportó y sigue pendiente), `no_encontrado`, `datos_invalidos` (motivo desconocido, falta el texto) |
+
+Lo oculto no sale en `buscar`, `ofertas`, `ofertasParaMi` ni en las recomendaciones, `perfilTrabajador` responde `no_encontrado` y no se abren chats nuevos con él; los chats que ya existen siguen. `ResumenPublicacion.enRevision` solo viene para quien publicó. Revisar los reportes (descartar, retirar o suspender) y administrar los oficios, sus sinónimos y los escritos en "Otro" son acciones del panel del administrador (`/admin/trabajos/*`), no de este contrato.
 
 ## `tiempoReal` y `reloj`
 

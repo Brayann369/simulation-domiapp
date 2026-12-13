@@ -6,7 +6,7 @@
 // trabajador ve cómo califican a quien lo contrata (decisión 25).
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Camera, ChevronRight, Handshake, Lock, Megaphone, Mic, Phone, SendHorizontal, Sparkles, Trash2, UserRound } from 'lucide-vue-next'
+import { Camera, ChevronRight, Flag, Handshake, Lock, Megaphone, Mic, Phone, SendHorizontal, Sparkles, Trash2, UserRound } from 'lucide-vue-next'
 import { api, ApiError, mensajeDe, type NuevoMensajeTrabajo } from '@/api'
 import type { MensajeTrabajo } from '@/domain/types'
 import UiTopBar from '@/design/UiTopBar.vue'
@@ -24,6 +24,7 @@ import { useNotaDeVoz } from './useNotaDeVoz'
 import TarjetaAcuerdo from './TarjetaAcuerdo.vue'
 import HojaContratar from './HojaContratar.vue'
 import HojaDespuesDeContratar from './HojaDespuesDeContratar.vue'
+import HojaReportar from './HojaReportar.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -128,6 +129,7 @@ const volver = computed(() => (sesion.prestador ? '/trabajos/chats' : true))
 
 // ---------- Entrega 5: acuerdo ----------
 const hojaContratar = ref(false)
+const hojaReportar = ref(false)
 const acuerdoDe = (m: MensajeTrabajo) => chat.value?.acuerdos.find((a) => a.id === m.acuerdoId)
 const tipoPublicacion = computed(() => chat.value?.publicacion?.tipo)
 
@@ -148,8 +150,19 @@ watch(
 
 <template>
   <UiTopBar :atras="volver" :titulo="chat?.otro.nombre ?? 'Chat'">
-    <template v-if="chat && !chat.soyTrabajador" #derecha>
+    <template v-if="chat" #derecha>
+      <!-- CU-86 / CU-77 3a: cierra el chat para los dos -->
       <button
+        v-if="chat.abierto"
+        type="button"
+        class="flex size-11 items-center justify-center rounded-full text-stone-500 active:bg-stone-100"
+        aria-label="Reportar este chat"
+        @click="hojaReportar = true"
+      >
+        <Flag class="size-5" aria-hidden="true" />
+      </button>
+      <button
+        v-if="!chat.soyTrabajador"
         type="button"
         class="flex size-11 items-center justify-center rounded-full text-marca-600 active:bg-marca-50"
         aria-label="Ver su perfil"
@@ -323,6 +336,7 @@ watch(
 
   <HojaContratar v-if="chat" v-model="hojaContratar" :chat-id="id" :nombre="chat.otro.nombre" :tipo="tipoPublicacion" @listo="cargar" />
   <HojaDespuesDeContratar v-if="chat" v-model="hojaDespues" :nombre="chat.otro.nombre" />
+  <HojaReportar v-model="hojaReportar" :objetivo="{ tipo: 'chat', id }" @listo="cargar" />
 
   <UiBottomSheet v-model="hojaVerFoto" titulo="Foto">
     <img v-if="fotoAbierta?.foto" :src="fotoAbierta.foto" alt="Foto del chat" class="max-h-[70dvh] w-full rounded-2xl object-contain" />

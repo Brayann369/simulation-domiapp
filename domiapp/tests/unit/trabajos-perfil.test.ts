@@ -78,7 +78,8 @@ describe('CU-72 Registrar mis oficios', () => {
       ['Tejedora', 'otro_pendiente'],
       ['Albañil / maestro de obra', 'visible'],
     ])
-    expect(leer().oficiosPropuestos.map((o) => o.texto)).toEqual(['Tejedora'])
+    // El seed ya trae el "Tejedora" de Ana Belén: este es otro, de Laura.
+    expect(leer().oficiosPropuestos.filter((o) => o.usuarioId === 'c-basico').map((o) => o.texto)).toEqual(['Tejedora'])
     // Al editar, el "Otro" se conserva por su id.
     const editado = await api.trabajos.actualizarPerfil({ oficios: [{ propuestoId: p.oficios[0]!.propuestoId, anios: 11 }] })
     expect(editado.oficios).toHaveLength(1)

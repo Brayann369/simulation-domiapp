@@ -47,6 +47,10 @@ El evento `cambio` se divide en eventos por recurso. La implementación HTTP de 
 | `queja:actualizada` | `queja: QuejaVista` | autor y, si es prestador, el afectado | CU-58, CU-59, RN-25 |
 | `caso:actualizado` | `caso: CasoAtencion` | el usuario del caso | CU-61 |
 | `mapa:prestadores` | `PrestadorEnMapa[]` | clientes en Inicio (suscripción por municipio) | marcadores del mapa, cada 15 s |
+| `chat-trabajos:mensaje` | `chatId`, `mensaje: MensajeTrabajo` | la otra parte | CU-77; también el cierre del chat por reporte o por fin de la calificación |
+| `publicacion:actualizada` | `resumen: ResumenPublicacion` | quien publicó y sus interesados | nuevo interesado, cierre, vencimiento, renovación, "en revisión" (CU-79 a CU-81, CU-86) |
+| `acuerdo:actualizado` | `acuerdo: VistaAcuerdo` | contratante y trabajador | contratación propuesta, aceptada o rechazada, terminado, calificaciones (CU-82, CU-84) |
+| `perfil-trabajador:actualizado` | `perfil: MiPerfilTrabajador` | el trabajador | verificación aprobada, "Disponible hoy" apagado, oficio unido o rechazado, oculto por reportes (CU-72 a CU-74, CU-87) |
 
 ### Eventos app → servidor
 
@@ -61,4 +65,4 @@ Todo lo que cambia datos (aceptar, validar código, enviar mensaje…) sigue yen
 
 ## Qué desaparece con el backend
 
-`mock/lider.ts` (pestaña líder con `navigator.locks`), el Temporizador y los bots (`mock/bots/*`) pasan a ser trabajos del servidor: vencimiento de ofertas (30 s), rondas de búsqueda (5 min), espera de RN-31 (3 min), rodamiento diario, vencimiento de retardos y fin de suspensiones.
+`mock/lider.ts` (pestaña líder con `navigator.locks`), el Temporizador y los bots (`mock/bots/*`) pasan a ser trabajos del servidor: vencimiento de ofertas (30 s), rondas de búsqueda (5 min), espera de RN-31 (3 min), rodamiento diario, vencimiento de retardos y fin de suspensiones. De Trabajos (`avanzarPublicaciones`, `avanzarAcuerdos` y los bots de `mock/bots/trabajos.ts`): vencer publicaciones y avisar para renovar, apagar "Disponible hoy" a medianoche, preguntar "¿Ya terminó?" a los 30 días y marcar terminado a los 7 más, cerrar la calificación a los 15 días, pasar al historial los chats sin mensajes y vencer las alertas de "Avísame".
