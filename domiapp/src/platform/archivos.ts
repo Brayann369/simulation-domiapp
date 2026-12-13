@@ -58,3 +58,20 @@ export async function vaciarArchivos(): Promise<void> {
   memoria.clear()
   await operar('readwrite', (t) => t.clear())
 }
+
+/** V10: una referencia que ya es una URL (fotos del seed en `public/`, data: o blob:) no está en IndexedDB. */
+export function esUrlDirecta(ref: string): boolean {
+  return /^(\/|data:|blob:|https?:)/.test(ref)
+}
+
+/**
+ * V10: URL para pintar una referencia: la misma si ya es una URL, o una URL temporal del archivo
+ * guardado (null si ya no está). Quien la pide llama a `liberar()` cuando deja de usarla.
+ */
+export async function urlDe(ref: string): Promise<{ url: string; liberar: () => void } | null> {
+  if (esUrlDirecta(ref)) return { url: ref, liberar: () => {} }
+  const blob = await leerArchivo(ref).catch(() => null)
+  if (!blob) return null
+  const url = URL.createObjectURL(blob)
+  return { url, liberar: () => URL.revokeObjectURL(url) }
+}

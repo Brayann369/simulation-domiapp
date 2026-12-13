@@ -14,8 +14,8 @@ describe('base simulada', () => {
     expect(db.usuarios.filter((u) => u.rol === 'domiciliario')).toHaveLength(12)
     expect(db.usuarios.filter((u) => u.rol === 'conductor_carga')).toHaveLength(4)
     // 4 clientes de las cuentas demo + 8 clientes bot de las rutas compartidas (V7)
-    // + 11 clientes con oficio del seed de Trabajos (V9).
-    expect(db.usuarios.filter((u) => u.rol === 'cliente')).toHaveLength(23)
+    // + 11 clientes con oficio del seed de Trabajos (V9) + 5 cuentas de La Plaza (V10).
+    expect(db.usuarios.filter((u) => u.rol === 'cliente')).toHaveLength(28)
     expect(db.rutas.filter((r) => r.estado === 'abierta')).toHaveLength(2)
     expect(db.negocios).toHaveLength(10)
     expect(db.direcciones.length).toBeGreaterThanOrEqual(40)
@@ -31,7 +31,7 @@ describe('base simulada', () => {
     expect(db.oficiosPropuestos.map((o) => o.texto)).toEqual(['Tejedora'])
   })
 
-  it('V9: una base de la versión 9 pasa a la 10 sin perder datos', () => {
+  it('V9: una base de la versión 9 pasa a la actual sin perder datos', () => {
     const actual = leer()
     const usuarios = actual.usuarios.length
     const servicios = actual.servicios.length
@@ -50,6 +50,24 @@ describe('base simulada', () => {
     expect(migrada.oficios).toHaveLength(37)
     expect(migrada.perfilesTrabajador).toHaveLength(13)
     expect(migrada.semillaTrabajos).toBeGreaterThan(0)
+  })
+
+  it('V10: una base de la versión 10 pasa a la 11 con La Plaza, sin perder datos', () => {
+    const actual = leer()
+    const v10 = JSON.parse(JSON.stringify(actual)) as Record<string, unknown>
+    v10.version = 10
+    for (const k of ['plazaPerfiles', 'plazaPublicaciones', 'plazaAcciones', 'semillaPlaza']) delete v10[k]
+    v10.usuarios = (v10.usuarios as { id: string }[]).filter((u) => !u.id.startsWith('pl-'))
+    ;(v10.usuarios as { nombre: string }[])[0]!.nombre = 'Dato de prueba'
+    localStorage.setItem('domiapp:db', JSON.stringify(v10))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'domiapp:db' }))
+    const migrada = leer()
+    expect(migrada.version).toBe(DB_VERSION)
+    expect(migrada.usuarios[0]!.nombre).toBe('Dato de prueba')
+    expect(migrada.usuarios).toHaveLength(actual.usuarios.length)
+    expect(migrada.perfilesTrabajador).toHaveLength(actual.perfilesTrabajador.length)
+    expect(migrada.plazaPublicaciones).toHaveLength(actual.plazaPublicaciones.length)
+    expect(migrada.semillaPlaza).toBeGreaterThan(0)
   })
 
   it('persiste, avisa por el bus y se reinicia', () => {

@@ -15,6 +15,7 @@ import { chatNegocioMock } from './server/chatNegocio'
 import { moderacionMock } from './server/moderacion'
 import { notificacionesMock } from './server/notificaciones'
 import { trabajosMock } from './server/trabajos'
+import { plazaMock } from './server/plaza'
 import { escuchar } from './bus'
 import { ahora } from './clock'
 
@@ -32,6 +33,7 @@ export const apiMock: Api = {
   moderacion: moderacionMock,
   notificaciones: notificacionesMock,
   trabajos: trabajosMock,
+  plaza: plazaMock,
   reloj: { ahora },
   tiempoReal: {
     escuchar(oyente: (e: EventoTiempoReal) => void) {

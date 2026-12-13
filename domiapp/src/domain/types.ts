@@ -944,3 +944,95 @@ export interface ConteoDia {
   dia: string
   cantidad: number
 }
+
+// ---------- V10: La Plaza (P13: CU-89 a CU-114, RN-67 a RN-88) ----------
+// Muro de cada municipio: Noticias, Comunidad y Mercado. Los nombres llevan "Plaza" para no
+// confundirse con las publicaciones de Trabajos. La denuncia de contenido es `DenunciaPlaza` y el
+// reporte que envía un domiciliario es `ReporteDomiciliario`.
+
+export type SeccionPlaza = 'noticia' | 'comunidad' | 'mercado'
+
+/** Sección 8 de P13. */
+export type EstadoPublicacionPlaza = 'pendiente' | 'publicada' | 'rechazada' | 'oculta' | 'vendida' | 'vencida' | 'eliminada'
+
+/** RN-69: nuevo (sus publicaciones esperan aprobación) o confiable. */
+export type NivelPlaza = 'nuevo' | 'confiable'
+export type VerificacionPlaza = 'ninguna' | 'entidad' | 'reportero' | 'negocio'
+export type RolPlaza = 'usuario' | 'moderador' | 'admin'
+export type MotivoDenunciaPlaza = 'falso' | 'ofensivo' | 'victimas_o_menores' | 'estafa' | 'prohibido' | 'spam' | 'otro'
+
+/** Quien publica en La Plaza: un usuario o un negocio (el negocio actúa desde el simulador). */
+export interface AutorPlaza {
+  tipo: 'usuario' | 'negocio'
+  id: Id
+}
+
+/**
+ * Nivel, verificación y rol en La Plaza. Va aparte para no tocar `Usuario`. Se crea al primer uso
+ * (nuevo, sin verificación, rol usuario).
+ */
+export interface PerfilPlaza {
+  autor: AutorPlaza
+  nivel: NivelPlaza
+  verificacion: VerificacionPlaza
+  /** "Alcaldía de Barbosa", "Tránsito Barbosa"… */
+  nombreVerificado?: string
+  rol: RolPlaza
+  publicacionesAprobadas: number
+  /** CU-91: sin valor, debe aceptar las reglas antes de publicar (Fase 3). */
+  aceptoReglasEn?: Instante
+}
+
+export interface MedioPlaza {
+  id: Id
+  tipo: 'imagen' | 'video'
+  /** Id del archivo en IndexedDB (`platform/archivos.ts`) o URL fija (fotos del seed, empiezan por "/"). */
+  ref: string
+  refMiniatura: string
+  ancho: number
+  alto: number
+  duracionSeg?: number
+  /** 1 a 5 */
+  orden: number
+}
+
+export interface PublicacionPlaza {
+  id: Id
+  autor: AutorPlaza
+  municipioId: Id
+  seccion: SeccionPlaza
+  categoria: string
+  /** Obligatorio en Mercado. */
+  titulo?: string
+  texto: string
+  /** Solo Mercado; null = a convenir. */
+  precio?: number | null
+  estado: EstadoPublicacionPlaza
+  /** Motivo de rechazo, retiro u ocultamiento. */
+  motivoEstado?: string
+  urgente: boolean
+  fijadaHasta?: Instante
+  /** Solo Mercado (RN-73). */
+  venceEn?: Instante
+  reporteOrigenId?: Id
+  /** Crédito si viene de un reporte de domiciliario. */
+  creditoReportero?: string
+  medios: MedioPlaza[]
+  totalComentarios: number
+  totalMeGusta: number
+  totalDenuncias: number
+  creadaEn: Instante
+  publicadaEn?: Instante
+  editadaEn?: Instante
+}
+
+/** Lo que queda en la bitácora de moderación de La Plaza. */
+export interface AccionModeracionPlaza {
+  id: Id
+  moderadorId: Id
+  accion: 'aprobar' | 'rechazar' | 'ocultar' | 'restablecer' | 'retirar' | 'verificar' | 'sancionar' | 'fijar' | 'urgente'
+  tipoObjetivo: 'publicacion' | 'comentario' | 'usuario' | 'reporte'
+  objetivoId: Id
+  motivo?: string
+  creadaEn: Instante
+}

@@ -40,6 +40,9 @@ En la pantalla de entrada (o en `/sim` → *Entrar como…*) se entra en un toqu
 | Conductor de carga | Héctor Murillo Ávila | 310 200 0001 | activarse y hacer acarreos |
 | Cliente con oficio (albañil) | Ramiro Galvis Ortiz | 301 100 0000 | Trabajos como trabajador: recibir chats y recomendaciones, "Me interesa", aceptar una contratación y responder reseñas |
 | Domiciliario con oficio (cargue y descargue) | Óscar Téllez Ríos | 310 100 0006 | la pestaña Trabajos y "Ofertas para mí" en la app de prestadores |
+| Moderadora de La Plaza | Diana Carolina Moreno | 302 100 0004 | La Plaza como moderadora: ve lo que está en revisión (la cola se atiende en `/sim`) |
+| Administrador de La Plaza | Equipo DomiApp | 302 100 0005 | La Plaza como administrador: publica en Noticias |
+| Alcaldía (entidad verificada) | Prensa Alcaldía de Barbosa | 302 100 0001 | publicar en Noticias con la insignia de entidad |
 
 Cuentas sociales simuladas: Google (`andres.pardo@gmail.com`, ya registrada; `nuevo.usuario@gmail.com`, nueva) y Apple (`privado.12ab@privaterelay.appleid.com`, nueva).
 
@@ -59,7 +62,8 @@ npm run e2e:ui      # Playwright con su interfaz, para depurar
 - `bienvenida.spec.ts`: bienvenida → entrar como cliente desde `/sim` → inicio con el mapa; aviso "Sin conexión".
 - `dos-telefonos.spec.ts`: dos pestañas del mismo navegador (cliente y domiciliario). Reinicia los datos, activa *Nadie acepta*, el cliente pide un paquete y Carlos lo acepta, llega, valida un código errado y los dos códigos, y lo finaliza.
 - `trabajos-dos-telefonos.spec.ts`: dos pestañas (Laura y Ramiro). Laura publica que busca albañil, Ramiro toca "Me interesa", Laura lo contrata, él acepta, marcan el trabajo terminado y se califican.
-- `sin-scroll-horizontal.spec.ts`: ninguna pantalla principal de los dos roles tiene scroll horizontal a 360 px.
+- `plaza-dos-telefonos.spec.ts`: dos pestañas (Laura y Andrés). Laura, cuenta nueva, publica en Comunidad y queda en revisión; Andrés no la ve hasta que se aprueba en `/sim`, y le aparece sin recargar. Andrés, Confiable, publica en el Mercado con dos fotos y sale de inmediato.
+- `sin-scroll-horizontal.spec.ts`: ninguna pantalla principal de los dos roles tiene scroll horizontal a 360 px, y ninguna etiqueta de la barra de pestañas se sale de su casilla.
 
 Todas fallan si aparece un error en la consola. Las teselas del mapa se sirven vacías para no depender de la red.
 

@@ -21,6 +21,7 @@ export type CodigoError =
   | 'nada_que_pagar'
   | 'sin_verificar'
   | 'texto_no_permitido'
+  | 'transicion_invalida'
 
 /** Error que devuelve la API (simulada o real) con un mensaje listo para mostrar. */
 export class ApiError extends Error {

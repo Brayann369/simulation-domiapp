@@ -2,6 +2,11 @@
 // mock/server y mañana una implementación HTTP con las mismas firmas.
 import type {
   ArchivoGuardado,
+  EstadoPublicacionPlaza,
+  MedioPlaza,
+  PerfilPlaza,
+  SeccionPlaza,
+  VerificacionPlaza,
   CargaAcarreo,
   VehiculoCarga,
   PreferenciasCompra,
@@ -759,7 +764,7 @@ export interface BloqueoVista {
   desde: number
 }
 
-export type TipoNotificacion = 'servicio' | 'pedido' | 'cuenta' | 'rodamiento' | 'moderacion' | 'negocio' | 'trabajos'
+export type TipoNotificacion = 'servicio' | 'pedido' | 'cuenta' | 'rodamiento' | 'moderacion' | 'negocio' | 'trabajos' | 'plaza'
 
 export interface Notificacion {
   id: string
@@ -1272,6 +1277,119 @@ export interface TrabajosApi {
 /** CU-86: qué se reporta. En un perfil, `id` es el usuario del trabajador. */
 export type ObjetivoReporte = ReporteTrabajos['objetivo']
 
+// ---------- V10: La Plaza (P13: CU-89 a CU-114) ----------
+// Fase 1: feed, detalle, publicar, editar, eliminar, mis publicaciones, mi perfil, y aprobar y
+// rechazar. Las reglas están en `domain/rules/plaza/`; los números, en `CONFIG.plaza`.
+
+/** Autor ya resuelto para la pantalla (RN-84: nunca anónimo). */
+export interface AutorPlazaVista {
+  nombre: string
+  foto?: string
+  esNegocio: boolean
+  verificacion: VerificacionPlaza
+  /** "Alcaldía de Barbosa"… (se muestra en vez del nombre si viene). */
+  nombreVerificado?: string
+}
+
+/** Publicación lista para pintar: autor, categoría y municipio resueltos y qué puede hacer quien mira. */
+export interface PublicacionPlazaVista {
+  id: string
+  seccion: SeccionPlaza
+  categoria: { id: string; nombre: string }
+  municipio: { id: string; nombre: string }
+  autor: AutorPlazaVista
+  titulo?: string
+  texto: string
+  /** Solo Mercado; null = a convenir. */
+  precio?: number | null
+  estado: EstadoPublicacionPlaza
+  /** Motivo de rechazo o retiro: solo lo ven el autor y los moderadores. */
+  motivoEstado?: string
+  urgente: boolean
+  /** Fijada vigente (sale arriba del feed). */
+  fijada: boolean
+  medios: MedioPlaza[]
+  totalComentarios: number
+  totalMeGusta: number
+  creditoReportero?: string
+  creadaEn: number
+  publicadaEn?: number
+  editadaEn?: number
+  venceEn?: number
+  /** La publicó quien mira. */
+  propia: boolean
+  puede: { editar: boolean; eliminar: boolean }
+}
+
+/** CU-90. La Fase 2 le suma comentarios y Me gusta. */
+export type PublicacionPlazaDetalle = PublicacionPlazaVista
+
+export type NuevoMedioPlaza = Omit<MedioPlaza, 'id' | 'orden'>
+
+/** CU-92, CU-93, CU-94. Las fotos ya están guardadas (`platform/archivos.ts`): viajan sus referencias. */
+export interface NuevaPublicacionPlaza {
+  seccion: SeccionPlaza
+  categoria: string
+  /** Obligatorio en Mercado. */
+  titulo?: string
+  texto: string
+  /** Mercado: pesos o null (a convenir). */
+  precio?: number | null
+  medios: NuevoMedioPlaza[]
+  /** Por defecto, el municipio de la cuenta. Solo el administrador publica en otro. */
+  municipioId?: string
+}
+
+/** CU-95: lo que cambia. Lo que no venga se queda igual. */
+export type CambiosPublicacionPlaza = Partial<Omit<NuevaPublicacionPlaza, 'seccion' | 'municipioId'>>
+
+export interface FiltroFeedPlaza {
+  municipioId: string
+  seccion: SeccionPlaza
+  categoria?: string
+  /** El `siguiente` de la página anterior. */
+  cursor?: string
+}
+
+export interface PaginaFeedPlaza {
+  items: PublicacionPlazaVista[]
+  siguiente?: string
+}
+
+export interface MiPerfilPlaza extends PerfilPlaza {
+  /** Secciones en las que puede publicar (RN-68). */
+  secciones: SeccionPlaza[]
+  /** RN-69: sus publicaciones salen sin revisión. */
+  sinRevision: boolean
+  /** RN-69: cuántas aprobadas necesita para ser confiable. */
+  aprobadasParaConfiable: number
+}
+
+export interface PlazaApi {
+  // --- Lectura ---
+  /** CU-89: publicadas del municipio y la sección; fijadas vigentes arriba; 20 por página. */
+  feed(f: FiltroFeedPlaza): Promise<PaginaFeedPlaza>
+  /** CU-90: una publicada, o cualquiera propia (o para un moderador). */
+  detalle(publicacionId: string): Promise<PublicacionPlazaDetalle>
+  miPerfil(): Promise<MiPerfilPlaza>
+  /** Todas las propias en cualquier estado, la más reciente primero. */
+  misPublicaciones(): Promise<PublicacionPlazaVista[]>
+
+  // --- Publicar ---
+  /** CU-92 a CU-94: queda pendiente si la cuenta es nueva (RN-69). */
+  publicar(datos: NuevaPublicacionPlaza): Promise<PublicacionPlazaVista>
+  /** CU-95: un nuevo que edita una publicada la devuelve a revisión (RN-71). */
+  editar(publicacionId: string, cambios: CambiosPublicacionPlaza): Promise<PublicacionPlazaVista>
+  /** CU-95: pasa a eliminada; el contenido se conserva (RN-87). */
+  eliminar(publicacionId: string): Promise<void>
+
+  // --- Moderación (moderador y administrador) ---
+  /** CU-105 */
+  pendientes(f?: { municipioId?: string }): Promise<PublicacionPlazaVista[]>
+  aprobar(publicacionId: string): Promise<void>
+  rechazar(publicacionId: string, motivo: string): Promise<void>
+}
+
 export interface Api {
   auth: AuthApi
   perfil: PerfilApi
@@ -1286,6 +1404,7 @@ export interface Api {
   moderacion: ModeracionApi
   notificaciones: NotificacionesApi
   trabajos: TrabajosApi
+  plaza: PlazaApi
   tiempoReal: TiempoRealApi
   reloj: RelojApi
 }

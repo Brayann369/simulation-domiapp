@@ -19,6 +19,12 @@ export function tomarFoto(lente: Lente = 'trasera'): Promise<string | null> {
 }
 
 export async function comprimir(archivo: Blob, ladoMax = 640, calidad = 0.6): Promise<string> {
+  const canvas = await dibujarEscalada(archivo, ladoMax)
+  return canvas.toDataURL('image/jpeg', calidad)
+}
+
+/** Dibuja la imagen en un canvas con su lado mayor de máximo `ladoMax` px (nunca la agranda). */
+async function dibujarEscalada(archivo: Blob, ladoMax: number): Promise<HTMLCanvasElement> {
   const url = URL.createObjectURL(archivo)
   try {
     const img = await new Promise<HTMLImageElement>((ok, mal) => {
@@ -32,10 +38,48 @@ export async function comprimir(archivo: Blob, ladoMax = 640, calidad = 0.6): Pr
     canvas.width = Math.round(img.width * escala)
     canvas.height = Math.round(img.height * escala)
     canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', calidad)
+    return canvas
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+// ---------- V10: fotos que se guardan como archivo (La Plaza) ----------
+
+export type OrigenFoto = 'camara' | 'galeria'
+
+/** Abre la cámara (una foto) o la galería (hasta `maximo`). Devuelve [] si la persona cancela. */
+export function elegirImagenes(origen: OrigenFoto, maximo: number): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    if (origen === 'camara') input.setAttribute('capture', 'environment')
+    else input.multiple = maximo > 1
+    input.onchange = () => resolve(Array.from(input.files ?? []).slice(0, Math.max(0, maximo)))
+    input.oncancel = () => resolve([])
+    input.click()
+  })
+}
+
+export interface FotoComprimida {
+  blob: Blob
+  ancho: number
+  alto: number
+}
+
+/** Comprime a JPEG como archivo (no como data URL), para guardarlo en IndexedDB (`archivos.ts`). */
+export async function comprimirBlob(archivo: Blob, ladoMax: number, calidad: number): Promise<FotoComprimida> {
+  const canvas = await dibujarEscalada(archivo, ladoMax)
+  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', calidad))
+  if (!blob) throw new ErrorMedio('No pudimos procesar esa foto. Prueba con otra')
+  return { blob, ancho: canvas.width, alto: canvas.height }
+}
+
+/** Foto de ejemplo como archivo, para probar sin cámara. */
+export async function fotoDeEjemploArchivo(texto: string, color = '#0ea5e9'): Promise<Blob> {
+  const respuesta = await fetch(fotoDeEjemplo(texto, color))
+  return respuesta.blob()
 }
 
 /** Foto de ejemplo para probar sin cámara: un dibujo simple generado en canvas. */

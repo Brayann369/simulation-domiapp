@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Hammer, Home, ReceiptText, Store, User } from 'lucide-vue-next'
+import { Hammer, Home, Newspaper, ReceiptText, Store, User } from 'lucide-vue-next'
 import { api } from '@/api'
 import UiTabBar from '@/design/UiTabBar.vue'
 import HojaAprobarAsistido from '@/modules/trabajos/HojaAprobarAsistido.vue'
@@ -16,6 +16,8 @@ const items = computed(() => [
   { to: '/c/negocios', etiqueta: 'Negocios', icono: Store },
   // V9 (RN-65)
   { to: '/c/trabajos', etiqueta: 'Trabajos', icono: Hammer, insignia: sinLeer.value },
+  // V10 (P13): La Plaza
+  { to: '/c/plaza', etiqueta: 'Plaza', icono: Newspaper },
   { to: '/c/perfil', etiqueta: 'Perfil', icono: User },
 ])
 </script>

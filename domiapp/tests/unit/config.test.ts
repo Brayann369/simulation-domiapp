@@ -40,4 +40,19 @@ describe('config de reglas de negocio', () => {
     for (const [m, vecinos] of Object.entries(t.municipiosCercanos))
       for (const v of vecinos) expect(t.municipiosCercanos[v], `${v} → ${m}`).toContain(m)
   })
+
+  it('V10: menciona las RN-67 a RN-88 de La Plaza (P13)', () => {
+    const fuente = readFileSync('src/domain/config.ts', 'utf8')
+    const faltan: string[] = []
+    for (let i = 67; i <= 88; i++) if (!fuente.includes(`RN-${i}`)) faltan.push(`RN-${i}`)
+    expect(faltan).toEqual([])
+  })
+
+  it('V10: tiene los valores de La Plaza y categorías sin repetir', () => {
+    const p = CONFIG.plaza
+    expect([p.aprobadasParaConfiable, p.maxActivasMercado, p.diasVigenciaMercado, p.maxAlertasDiaMunicipio]).toEqual([3, 5, 30, 2])
+    expect([p.maxCaracteresPublicacion, p.maxCaracteresComentario, p.maxFotos, p.tamanoPagina]).toEqual([3000, 1000, 5, 20])
+    const ids = Object.values(p.categorias).flatMap((l) => l.map((c) => c.id))
+    expect(new Set(ids).size).toBe(ids.length)
+  })
 })

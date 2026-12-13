@@ -1,0 +1,205 @@
+// V10, La Plaza, Fase 1: feed (CU-89), detalle (CU-90), publicar (CU-92 a CU-94), editar y eliminar
+// (CU-95), mis publicaciones y mi perfil. RN-67, RN-68, RN-69, RN-71, RN-79, RN-80, RN-87.
+import type { CambiosPublicacionPlaza, NuevaPublicacionPlaza, NuevoMedioPlaza, PlazaApi } from '@/api/contratos'
+import { ApiError } from '@/api/errores'
+import { CONFIG } from '@/domain/config'
+import { transicionar, venceMercado } from '@/domain/rules/plaza/estados'
+import { paginaFeed } from '@/domain/rules/plaza/feed'
+import { estadoInicial, esModerador, publicaSinRevision, puedePublicarEn, seccionesPermitidas } from '@/domain/rules/plaza/niveles'
+import { errorPublicacion, SECCIONES_PLAZA, type DatosAValidar } from '@/domain/rules/plaza/validacion'
+import type { MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza } from '@/domain/types'
+import { leer, nuevoId, type DB } from '../../db'
+import { ahora } from '../../clock'
+import { anotar, copia, escribir, red, usuarioDeSesion } from '../util'
+import { autorUsuario, esAutor, miradaDe, perfilLectura, perfilOCrear, publicacionObligatoria, vista } from './nucleo'
+
+const NOMBRE_SECCION: Record<SeccionPlaza, string> = { noticia: 'Noticias', comunidad: 'Comunidad', mercado: 'Mercado' }
+
+/** Referencias de fotos (o videos) ya guardadas; el servidor les pone id y orden. */
+function mediosDe(lista: readonly NuevoMedioPlaza[] | undefined, prefijo: string): MedioPlaza[] {
+  return (lista ?? []).map((m, i): MedioPlaza => {
+    if (!m || typeof m.ref !== 'string' || !m.ref || (m.tipo !== 'imagen' && m.tipo !== 'video'))
+      throw new ApiError('datos_invalidos', 'Una de las fotos no se guardó bien. Vuelve a agregarla')
+    return {
+      id: `${prefijo}-m${i + 1}`,
+      tipo: m.tipo,
+      ref: m.ref,
+      refMiniatura: m.refMiniatura || m.ref,
+      ancho: Math.round(m.ancho) || 0,
+      alto: Math.round(m.alto) || 0,
+      duracionSeg: m.duracionSeg,
+      orden: i + 1,
+    }
+  })
+}
+
+/** Deja solo lo que corresponde a la sección (título y precio son del Mercado). */
+function datosLimpios(seccion: SeccionPlaza, d: Omit<NuevaPublicacionPlaza, 'seccion' | 'municipioId'>, medios: MedioPlaza[]): DatosAValidar {
+  const mercado = seccion === 'mercado'
+  return {
+    seccion,
+    categoria: d.categoria,
+    titulo: mercado ? d.titulo?.trim() : undefined,
+    texto: (d.texto ?? '').trim(),
+    precio: mercado ? (d.precio === null ? null : d.precio === undefined ? undefined : Number(d.precio)) : undefined,
+    medios,
+  }
+}
+
+/** Lanza el error del contrato si los datos no cumplen las reglas. */
+function validar(d: DatosAValidar, perfil: PerfilPlaza): void {
+  if (SECCIONES_PLAZA.includes(d.seccion) && !puedePublicarEn(d.seccion, perfil))
+    throw new ApiError('no_permitido', 'En Noticias solo publican entidades oficiales, reporteros verificados y el equipo de DomiApp')
+  const error = errorPublicacion(d, perfil)
+  if (error) throw new ApiError('datos_invalidos', error)
+}
+
+/** Crea la publicación con el estado que corresponde al perfil (RN-69). La usan la API y el simulador. */
+export function crearPublicacion(db: DB, autor: PublicacionPlaza['autor'], municipioId: string, d: NuevaPublicacionPlaza, t: number): PublicacionPlaza {
+  if (!db.municipios.some((m) => m.id === municipioId)) throw new ApiError('datos_invalidos', 'Elige un municipio válido')
+  const perfil = perfilOCrear(db, autor)
+  const id = nuevoId('pl')
+  const medios = mediosDe(d.medios, id)
+  const datos = datosLimpios(d.seccion, d, medios)
+  validar(datos, perfil)
+  const estado = estadoInicial(perfil)
+  const p: PublicacionPlaza = {
+    id,
+    autor,
+    municipioId,
+    seccion: datos.seccion,
+    categoria: datos.categoria,
+    titulo: datos.titulo,
+    texto: datos.texto,
+    precio: datos.precio,
+    estado,
+    urgente: false,
+    medios,
+    totalComentarios: 0,
+    totalMeGusta: 0,
+    totalDenuncias: 0,
+    creadaEn: t,
+  }
+  if (estado === 'publicada') {
+    p.publicadaEn = t
+    if (p.seccion === 'mercado') p.venceEn = venceMercado(t)
+  }
+  db.plazaPublicaciones.push(p)
+  return p
+}
+
+function nombreAutor(db: DB, p: PublicacionPlaza): string {
+  return p.autor.tipo === 'negocio'
+    ? (db.negocios.find((n) => n.id === p.autor.id)?.nombre ?? 'Negocio')
+    : (db.usuarios.find((u) => u.id === p.autor.id)?.nombre ?? p.autor.id)
+}
+
+export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerfil' | 'misPublicaciones' | 'publicar' | 'editar' | 'eliminar'> = {
+  async feed(f) {
+    await red('lectura')
+    const db = leer()
+    const u = usuarioDeSesion(db)
+    if (!SECCIONES_PLAZA.includes(f.seccion)) throw new ApiError('datos_invalidos', 'Esa sección no existe')
+    if (!db.municipios.some((m) => m.id === f.municipioId)) throw new ApiError('datos_invalidos', 'Elige un municipio válido')
+    const t = ahora()
+    const pagina = paginaFeed(db.plazaPublicaciones, f, t, f.cursor)
+    const mirada = miradaDe(db, u.id)
+    return copia({ items: pagina.items.map((p) => vista(db, p, mirada, t)), siguiente: pagina.siguiente })
+  },
+
+  async detalle(publicacionId) {
+    await red('lectura')
+    const db = leer()
+    const u = usuarioDeSesion(db)
+    const p = publicacionObligatoria(db, publicacionId)
+    const mirada = miradaDe(db, u.id)
+    // Lo que no está publicado solo lo ven su autor y los moderadores.
+    if (p.estado !== 'publicada' && !esAutor(p, u.id) && !mirada.moderador)
+      throw new ApiError('no_encontrado', 'Esta publicación no está disponible')
+    return copia(vista(db, p, mirada, ahora()))
+  },
+
+  async miPerfil() {
+    await red('lectura')
+    const db = leer()
+    const u = usuarioDeSesion(db)
+    const perfil = perfilLectura(db, autorUsuario(u.id))
+    return copia({
+      ...perfil,
+      secciones: seccionesPermitidas(perfil),
+      sinRevision: publicaSinRevision(perfil),
+      aprobadasParaConfiable: CONFIG.plaza.aprobadasParaConfiable,
+    })
+  },
+
+  async misPublicaciones() {
+    await red('lectura')
+    const db = leer()
+    const u = usuarioDeSesion(db)
+    const t = ahora()
+    const mirada = miradaDe(db, u.id)
+    return copia(
+      db.plazaPublicaciones
+        .filter((p) => esAutor(p, u.id))
+        .sort((a, b) => b.creadaEn - a.creadaEn || (a.id < b.id ? 1 : -1))
+        .map((p) => vista(db, p, mirada, t)),
+    )
+  },
+
+  async publicar(d) {
+    await red()
+    return escribir((db) => {
+      const u = usuarioDeSesion(db)
+      const autor = autorUsuario(u.id)
+      const perfil = perfilOCrear(db, autor)
+      const municipioId = d.municipioId && perfil.rol === 'admin' ? d.municipioId : u.municipioId
+      const t = ahora()
+      const p = crearPublicacion(db, autor, municipioId, d, t)
+      anotar(db, 'sistema', `La Plaza: ${u.nombre} publicó en ${NOMBRE_SECCION[p.seccion]}${p.estado === 'pendiente' ? ' (en revisión)' : ''}`)
+      return copia(vista(db, p, miradaDe(db, u.id), t))
+    })
+  },
+
+  async editar(publicacionId, cambios: CambiosPublicacionPlaza) {
+    await red()
+    return escribir((db) => {
+      const u = usuarioDeSesion(db)
+      const p = publicacionObligatoria(db, publicacionId)
+      if (!esAutor(p, u.id)) throw new ApiError('no_permitido', 'Solo quien la publicó puede editarla')
+      const perfil = perfilOCrear(db, autorUsuario(u.id))
+      const medios = cambios.medios ? mediosDe(cambios.medios, `${p.id}-e${Date.now().toString(36)}`) : p.medios
+      const datos = datosLimpios(
+        p.seccion,
+        {
+          categoria: cambios.categoria ?? p.categoria,
+          titulo: cambios.titulo ?? p.titulo,
+          texto: cambios.texto ?? p.texto,
+          precio: 'precio' in cambios ? cambios.precio : p.precio,
+          medios: [],
+        },
+        medios,
+      )
+      validar(datos, perfil)
+      const t = ahora()
+      // RN-71: un nuevo que edita una publicada la devuelve a revisión.
+      const siguiente = transicionar(p, 'editar', 'autor', t, { sinRevision: publicaSinRevision(perfil) })
+      Object.assign(p, siguiente, { categoria: datos.categoria, titulo: datos.titulo, texto: datos.texto, precio: datos.precio, medios })
+      anotar(db, 'sistema', `La Plaza: ${nombreAutor(db, p)} editó una publicación${p.estado === 'pendiente' ? ' (vuelve a revisión)' : ''}`)
+      return copia(vista(db, p, miradaDe(db, u.id), t))
+    })
+  },
+
+  async eliminar(publicacionId) {
+    await red()
+    escribir((db) => {
+      const u = usuarioDeSesion(db)
+      const p = publicacionObligatoria(db, publicacionId)
+      if (!esAutor(p, u.id) && !esModerador(perfilLectura(db, autorUsuario(u.id))))
+        throw new ApiError('no_permitido', 'Solo quien la publicó puede eliminarla')
+      if (!esAutor(p, u.id)) throw new ApiError('no_permitido', 'Para quitar una publicación ajena, usa Retirar desde la moderación')
+      // RN-87: solo cambia el estado; el contenido se conserva para atender reclamos.
+      Object.assign(p, transicionar(p, 'eliminar', 'autor', ahora()))
+      anotar(db, 'sistema', `La Plaza: ${u.nombre} eliminó una publicación`)
+    })
+  },
+}

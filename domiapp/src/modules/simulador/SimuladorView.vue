@@ -11,6 +11,7 @@ import UiAvatar from '@/design/UiAvatar.vue'
 import UiBottomSheet from '@/design/UiBottomSheet.vue'
 import ModeracionSim from './ModeracionSim.vue'
 import TrabajosSim from './TrabajosSim.vue'
+import PlazaSim from './PlazaSim.vue'
 import { leer, reiniciar } from '@/mock/db'
 import { avanzar, fijarVelocidad, velocidad } from '@/mock/clock'
 import { escuchar } from '@/mock/bus'
@@ -313,6 +314,9 @@ const rechazosAqui = computed(() => (prestadorAqui.value ? rechazosDelDia(presta
 
     <!-- V9: Trabajos -->
     <TrabajosSim />
+
+    <!-- V10: La Plaza -->
+    <PlazaSim />
 
     <!-- Turnos y rodamiento -->
     <section class="tarjeta p-4">

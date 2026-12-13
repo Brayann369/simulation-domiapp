@@ -238,6 +238,80 @@ export const CONFIG = {
       veredas: ['Vereda La Palma', 'Vereda El Cerro', 'Vereda San José', 'Vereda Buenavista', 'Vereda El Hatillo'],
     },
   },
+
+  /** V10, La Plaza (P13, sección 11). */
+  plaza: {
+    /** RN-69 */
+    aprobadasParaConfiable: 3,
+    /** RN-72 */
+    maxActivasMercado: 5,
+    maxActivasMercadoNegocio: 10,
+    /** RN-73 */
+    diasVigenciaMercado: 30,
+    diasAvisoVencimiento: 3,
+    /** RN-74 */
+    maxPromocionesDiaNegocio: 1,
+    /** RN-75 */
+    maxAlertasDiaMunicipio: 2,
+    horasFijadaUrgente: 6,
+    /** RN-76 */
+    maxFijadasPorPestana: 3,
+    /** RN-77 */
+    denunciasParaOcultar: 3,
+    /** RN-79 */
+    maxCaracteresPublicacion: 3000,
+    /** Supuesto del prototipo: texto mínimo de una publicación. */
+    minCaracteresPublicacion: 10,
+    maxCaracteresComentario: 1000,
+    /** Supuesto del prototipo: título del Mercado. */
+    maxCaracteresTitulo: 80,
+    minCaracteresTitulo: 3,
+    /** Supuesto del prototipo: precio máximo que se acepta en el Mercado (evita errores de digitación). */
+    maxPrecioMercado: 500_000_000,
+    /** RN-80 */
+    maxFotos: 5,
+    maxFotosReporte: 3,
+    maxSegundosVideo: 60,
+    /** RN-86 */
+    maxReportesDiaDomiciliario: 5,
+    tamanoPagina: 20,
+    /** Fotos guardadas en IndexedDB (sección 2 de P13). */
+    ladoMayorFotoPx: 1280,
+    ladoMiniaturaPx: 400,
+    calidadFoto: 0.75,
+    /** PROVISIONAL (P13, sección 19): minutos que se descuentan al domiciliario por reporte publicado. */
+    premioReporteMinutos: 10,
+    /** RN-67: categorías válidas de cada sección. `soloNegocios`: solo la usan negocios verificados (RN-74). */
+    categorias: {
+      noticia: [
+        { id: 'emergencias', nombre: 'Emergencias y accidentes' },
+        { id: 'vias', nombre: 'Vías y tránsito' },
+        { id: 'servicios_publicos', nombre: 'Servicios públicos' },
+        { id: 'comunicados', nombre: 'Comunicados oficiales' },
+        { id: 'seguridad', nombre: 'Seguridad' },
+        { id: 'general', nombre: 'General' },
+      ],
+      comunidad: [
+        { id: 'perdidos', nombre: 'Perdidos y encontrados' },
+        { id: 'eventos', nombre: 'Eventos' },
+        { id: 'fallecimientos', nombre: 'Avisos de fallecimiento' },
+        { id: 'preguntas', nombre: 'Preguntas' },
+        { id: 'ayudas', nombre: 'Ayudas' },
+        { id: 'promociones', nombre: 'Promociones', soloNegocios: true },
+      ],
+      mercado: [
+        { id: 'ropa', nombre: 'Ropa y accesorios' },
+        { id: 'hogar', nombre: 'Hogar' },
+        { id: 'artesanias', nombre: 'Artesanías' },
+        { id: 'campo', nombre: 'Productos del campo' },
+        { id: 'animales', nombre: 'Animales de granja y mascotas' },
+        { id: 'tecnologia', nombre: 'Tecnología' },
+        { id: 'vehiculos', nombre: 'Vehículos' },
+        { id: 'inmuebles', nombre: 'Arriendos e inmuebles' },
+        { id: 'otros', nombre: 'Otros' },
+      ],
+    } as Readonly<Record<'noticia' | 'comunidad' | 'mercado', readonly { id: string; nombre: string; soloNegocios?: boolean }[]>>,
+  },
 } as const
 
 /** Reglas sin una constante numérica: se cumplen en el flujo o en la UI. */
@@ -285,6 +359,19 @@ export const REGLAS_SIN_CONSTANTE: Record<string, string> = {
   'RN-64': 'Registro asistido que se activa con el código del trabajador',
   'RN-65': 'Trabajos en las dos apps: pestaña en la de clientes, ofertas en la de prestadores',
   'RN-66': 'Los vendedores se registran como negocio sin local, no como oficio',
+  // V10, La Plaza (las demás RN-67 a RN-88 tienen su constante en CONFIG.plaza)
+  'RN-67': 'Toda publicación tiene municipio, sección y una categoría válida para esa sección',
+  'RN-68': 'Solo administradores, entidades oficiales y reporteros verificados publican en Noticias',
+  'RN-70': 'Si un moderador retira una publicación, el autor vuelve a nivel Nuevo',
+  'RN-71': 'Si un usuario Nuevo edita una publicación publicada, vuelve a revisión',
+  'RN-78': 'Un solo Me gusta y una sola denuncia por usuario y elemento',
+  'RN-81': 'Sin propaganda política; solo comunicados oficiales de entidades verificadas',
+  'RN-82': 'En el Mercado están prohibidos armas, medicamentos, pólvora, animales silvestres y licor',
+  'RN-83': 'DomiApp no procesa pagos del Mercado; solo pone en contacto a comprador y vendedor',
+  'RN-84': 'No hay publicaciones anónimas; los bloqueos aplican al número de teléfono',
+  'RN-85': 'Sanciones de 1 o 7 días o permanentes; el sancionado lee pero no publica, comenta ni denuncia',
+  'RN-87': 'Nada se borra físicamente: eliminar cambia el estado',
+  'RN-88': 'La dirección del vendedor solo se comparte con el domiciliario de un mandado confirmado',
 }
 
 export const NOMBRE_VEHICULO: Record<string, string> = {

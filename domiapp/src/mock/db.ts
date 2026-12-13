@@ -3,6 +3,7 @@
 // guarda y avisa a las demás pestañas.
 import type { CasoAtencion, CategoriaQueja, Notificacion, PreferenciasNotificacion } from '@/api/contratos'
 import type {
+  AccionModeracionPlaza,
   AcuerdoTrabajo,
   AlertaTrabajo,
   ChatTrabajo,
@@ -17,9 +18,11 @@ import type {
   Oficio,
   OficioPropuesto,
   Pedido,
+  PerfilPlaza,
   PerfilTrabajador,
   Producto,
   Publicacion,
+  PublicacionPlaza,
   ReporteTrabajos,
   Resena,
   Rodamiento,
@@ -31,10 +34,11 @@ import { esPrestador } from '@/domain/types'
 import { conductoresNuevos, crearSeed, ponerPortes, sembrarModeracion } from './seed'
 import { ponerRetratos } from './seed/retratos'
 import { SEMILLA_TRABAJOS, sembrarTrabajos } from './seed/trabajos'
+import { SEMILLA_PLAZA, sembrarPlaza } from './seed/plaza'
 import { vaciarArchivos } from '@/platform/archivos'
 import { emitir, escuchar } from './bus'
 
-export const DB_VERSION = 10
+export const DB_VERSION = 11
 const CLAVE = 'domiapp:db'
 /** Fuera de la base a propósito: el latido no debe disparar el aviso de "cambio" a las pestañas. */
 export const CLAVE_PRESENCIA = 'domiapp:presencia'
@@ -218,6 +222,15 @@ export interface DB {
   botPlanesTrabajos: Record<string, PlanBot>
   /** Versión de los datos sembrados de Trabajos (mock/seed/trabajos.ts). */
   semillaTrabajos: number
+  // --- V10: La Plaza (P13) ---
+  /** Nivel, verificación y rol de cada usuario o negocio en La Plaza. */
+  plazaPerfiles: PerfilPlaza[]
+  /** Nada se borra (RN-87): eliminar cambia el estado. */
+  plazaPublicaciones: PublicacionPlaza[]
+  /** Bitácora de moderación (aprobar, rechazar…). */
+  plazaAcciones: AccionModeracionPlaza[]
+  /** Versión de los datos sembrados de La Plaza (mock/seed/plaza.ts). */
+  semillaPlaza: number
 }
 
 export class AlmacenamientoLlenoError extends Error {}
@@ -240,10 +253,11 @@ function cargar(): DB {
       const db = JSON.parse(raw) as DB
       // Una pestaña con código viejo (recarga en caliente) puede haber guardado la versión sin las
       // colecciones nuevas: en ese caso se vuelve a sembrar.
-      if (db.version === DB_VERSION && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos) && Array.isArray(db.oficios)) {
-        // V9: cada entrega de Trabajos agrega sus datos sembrados sin borrar los demás.
-        if ((db.semillaTrabajos ?? 0) < SEMILLA_TRABAJOS) {
-          sembrarTrabajos(db, tiempoSimulado(db))
+      if (db.version === DB_VERSION && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos) && Array.isArray(db.oficios) && Array.isArray(db.plazaPublicaciones)) {
+        // V9 y V10: cada entrega de Trabajos y cada fase de La Plaza agregan sus datos sin borrar los demás.
+        if ((db.semillaTrabajos ?? 0) < SEMILLA_TRABAJOS || (db.semillaPlaza ?? 0) < SEMILLA_PLAZA) {
+          if ((db.semillaTrabajos ?? 0) < SEMILLA_TRABAJOS) sembrarTrabajos(db, tiempoSimulado(db))
+          if ((db.semillaPlaza ?? 0) < SEMILLA_PLAZA) sembrarPlaza(db, tiempoSimulado(db))
           guardar(db)
         }
         return db
@@ -275,6 +289,12 @@ function cargar(): DB {
       // V9: colecciones de Trabajos y lista de oficios, sin borrar lo demás.
       if (db.version === 9 && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.casos)) {
         const migrada = migrarDesdeV9(db)
+        guardar(migrada)
+        return migrada
+      }
+      // V10: colecciones de La Plaza, sin borrar lo demás.
+      if (db.version === 10 && Array.isArray(db.rutas) && Array.isArray(db.pedidos) && Array.isArray(db.oficios)) {
+        const migrada = migrarDesdeV10(db)
         guardar(migrada)
         return migrada
       }
@@ -336,6 +356,12 @@ export function migrarDesdeV8(db: DB): DB {
 /** V9: colecciones de Trabajos (P12) y sus datos sembrados. */
 export function migrarDesdeV9(db: DB): DB {
   sembrarTrabajos(db, tiempoSimulado(db))
+  return migrarDesdeV10(db)
+}
+
+/** V10: colecciones de La Plaza (P13) y sus datos sembrados. */
+export function migrarDesdeV10(db: DB): DB {
+  sembrarPlaza(db, tiempoSimulado(db))
   db.version = DB_VERSION
   return db
 }

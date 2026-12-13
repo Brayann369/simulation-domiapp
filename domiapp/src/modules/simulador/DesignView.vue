@@ -15,6 +15,9 @@ import UiBottomSheet from '@/design/UiBottomSheet.vue'
 import UiPhotoPicker from '@/design/UiPhotoPicker.vue'
 import UiSwitchGrande from '@/design/UiSwitchGrande.vue'
 import UiProgreso from '@/design/UiProgreso.vue'
+import UiFotos, { type FotoGuardada } from '@/design/UiFotos.vue'
+import UiImagen from '@/design/UiImagen.vue'
+import UiCarrusel from '@/design/UiCarrusel.vue'
 import { useToasts } from '@/stores/toasts'
 import { dinero } from '@/domain/formato'
 
@@ -25,6 +28,8 @@ const foto = ref<string>()
 const toasts = useToasts()
 const encendido = ref(false)
 const progreso = ref(0.4)
+const fotos = ref<FotoGuardada[]>([])
+const DIBUJOS = ['/plaza/mochilas.svg', '/plaza/platano.svg', '/plaza/bicicleta.svg']
 </script>
 
 <template>
@@ -65,6 +70,15 @@ const progreso = ref(0.4)
       <UiSwitchGrande :encendido="false" deshabilitado texto-apagado="Iniciar turno" texto-encendido="Terminar turno" detalle="Deshabilitado" />
     </section>
     <UiPhotoPicker v-model="foto" etiqueta="Selector de foto" />
+    <section class="flex flex-col gap-3">
+      <h2 class="font-bold">Fotos guardadas como archivo (V10)</h2>
+      <UiFotos v-model="fotos" etiqueta="Fotos" :maximo="5" :lado-max="1280" :lado-miniatura="400" ayuda="Cámara o galería, hasta 5" />
+      <UiCarrusel :fotos="(fotos.length ? fotos.map((f) => f.ref) : DIBUJOS).map((src) => ({ src }))" />
+      <div class="flex gap-2">
+        <div class="size-16 overflow-hidden rounded-xl"><UiImagen src="/plaza/perro.svg" alt="Imagen fija" /></div>
+        <div class="size-16 overflow-hidden rounded-xl"><UiImagen src="arch-que-no-existe" alt="Archivo que ya no está" /></div>
+      </div>
+    </section>
     <section class="flex gap-2">
       <UiButton tamano="md" variante="secundario" @click="hoja = true">Abrir hoja</UiButton>
       <UiButton tamano="md" variante="secundario" @click="toasts.exito('Aviso de éxito')">Toast</UiButton>

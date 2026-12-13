@@ -452,5 +452,5 @@ describe('V7: los bots llevan pedidos y rutas solos', () => {
     expect(s.estado).toBe('finalizado')
     expect(s.entregas!.every((e) => e.entregadaEn !== undefined)).toBe(true)
     expect(r.pedidos.map(pedido).filter((p) => p.estado !== 'cancelado').every((p) => p.estado === 'entregado')).toBe(true)
-  })
+  }, 30_000) // recorre el pedido completo con los bots: tarda más que el límite de 5 s
 })

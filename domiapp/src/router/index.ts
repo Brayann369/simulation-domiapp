@@ -30,6 +30,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'negocios', name: 'c-negocios', component: () => import('@/modules/cliente/NegociosView.vue') },
       // V9 (RN-65): pestaña Trabajos con "Buscar trabajador" y "Ofertas" (?seccion=)
       { path: 'trabajos', name: 'c-trabajos', component: () => import('@/modules/trabajos/TrabajosView.vue') },
+      // V10 (P13): La Plaza con Noticias, Comunidad y Mercado (?seccion=, ?municipio=, ?categoria=)
+      { path: 'plaza', name: 'c-plaza', component: () => import('@/modules/plaza/PlazaView.vue') },
       { path: 'perfil', name: 'c-perfil', component: () => import('@/modules/cliente/PerfilView.vue') },
     ],
   },
@@ -70,6 +72,12 @@ const routes: RouteRecordRaw[] = [
   // V9, entrega 5 (CU-82, CU-84)
   { path: '/trabajos/acuerdos', name: 'trabajos-acuerdos', component: () => import('@/modules/trabajos/MisAcuerdosView.vue') },
 
+  // V10: La Plaza (P13). Sin rol: la usan clientes, domiciliarios y conductores de carga.
+  // La página pública para compartir irá en /pl/:id (Fase 2).
+  { path: '/plaza/publicacion/:id', name: 'plaza-publicacion', component: () => import('@/modules/plaza/PublicacionPlazaView.vue') },
+  { path: '/plaza/publicar', name: 'plaza-publicar', component: () => import('@/modules/plaza/PublicarPlazaView.vue') },
+  { path: '/plaza/mias', name: 'plaza-mias', component: () => import('@/modules/plaza/MisPublicacionesPlazaView.vue') },
+
   {
     path: '/p',
     component: () => import('@/layouts/PrestadorLayout.vue'),
@@ -81,6 +89,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'ganancias', name: 'p-ganancias', component: () => import('@/modules/prestador/GananciasView.vue') },
       // V9 (RN-65): solo se muestra en la barra si tiene perfil de trabajador.
       { path: 'trabajos', name: 'p-trabajos', component: () => import('@/modules/trabajos/OfertasParaMiView.vue') },
+      // V10 (P13): La Plaza, igual que en la app de clientes.
+      { path: 'plaza', name: 'p-plaza', component: () => import('@/modules/plaza/PlazaView.vue') },
       { path: 'perfil', name: 'p-perfil', component: () => import('@/modules/prestador/PerfilView.vue') },
     ],
   },

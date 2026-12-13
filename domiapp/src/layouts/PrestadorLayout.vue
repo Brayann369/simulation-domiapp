@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Bike, ClipboardList, Hammer, User, Wallet } from 'lucide-vue-next'
+import { Bike, ClipboardList, Hammer, Newspaper, User, Wallet } from 'lucide-vue-next'
 import { api } from '@/api'
 import UiTabBar from '@/design/UiTabBar.vue'
 import { useDatos } from '@/composables/useDatos'
@@ -20,6 +20,8 @@ const items = computed(() => [
   { to: '/p/servicios', etiqueta: 'Servicios', icono: ClipboardList },
   { to: '/p/ganancias', etiqueta: 'Ganancias', icono: Wallet },
   ...(trabajos.value ? [{ to: '/p/trabajos', etiqueta: 'Trabajos', icono: Hammer, insignia: trabajos.value.sinLeer }] : []),
+  // V10 (P13): La Plaza
+  { to: '/p/plaza', etiqueta: 'Plaza', icono: Newspaper },
   { to: '/p/perfil', etiqueta: 'Perfil', icono: User },
 ])
 </script>

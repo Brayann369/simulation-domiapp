@@ -28,6 +28,7 @@ import { distanciaRutaM } from '@/domain/rules/ruta'
 import { retrato } from './retratos'
 import type { ConfigBots, DB } from '../db'
 import { CLIENTE_CON_OFICIO, coleccionesTrabajosVacias, DOMICILIARIO_CON_OFICIO, sembrarTrabajos } from './trabajos'
+import { coleccionesPlazaVacias, PLAZA_ADMIN, PLAZA_ALCALDIA, PLAZA_MODERADOR, sembrarPlaza } from './plaza'
 
 /** Comportamiento normal de los bots (el simulador lo cambia con los escenarios). */
 export const BOTS_NORMAL: ConfigBots = {
@@ -742,9 +743,11 @@ export function crearSeed(ahora: number): Omit<DB, 'version' | 'reloj'> {
     notificaciones: {},
     preferenciasNotif: {},
     ...coleccionesTrabajosVacias(),
+    ...coleccionesPlazaVacias(),
   }
   sembrarModeracion(base, ahora)
   sembrarTrabajos(base, ahora)
+  sembrarPlaza(base, ahora)
   return base
 }
 
@@ -898,6 +901,10 @@ export const CUENTAS_DEMO: { usuarioId: string; etiqueta: string }[] = [
   // V9: Trabajos
   { usuarioId: CLIENTE_CON_OFICIO, etiqueta: 'Cliente con oficio (albañil)' },
   { usuarioId: DOMICILIARIO_CON_OFICIO, etiqueta: 'Domiciliario con oficio (cargue y descargue)' },
+  // V10: La Plaza
+  { usuarioId: PLAZA_MODERADOR, etiqueta: 'Moderadora de La Plaza' },
+  { usuarioId: PLAZA_ADMIN, etiqueta: 'Administrador de La Plaza' },
+  { usuarioId: PLAZA_ALCALDIA, etiqueta: 'Alcaldía (entidad verificada)' },
 ]
 
 /** Cuentas sociales simuladas (Google / Apple). */

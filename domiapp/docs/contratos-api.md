@@ -29,6 +29,7 @@ Cuerpo de error único, que el cliente convierte en `ApiError(codigo, mensaje)` 
 | --- | --- |
 | `datos_invalidos`, `celular_invalido`, `politica_no_aceptada` | 400 |
 | `texto_no_permitido` (V9, CU-78 5a: el mensaje dice por qué) | 422 |
+| `transicion_invalida` (V10: la publicación de La Plaza no admite esa acción en su estado) | 409 |
 | `sin_sesion` | 401 |
 | `no_permitido`, `sin_verificar`, `celular_no_verificado` | 403 |
 | `no_encontrado`, `no_registrado` | 404 |
@@ -345,6 +346,27 @@ Entrega 6, moderación:
 
 Lo oculto no sale en `buscar`, `ofertas`, `ofertasParaMi` ni en las recomendaciones, `perfilTrabajador` responde `no_encontrado` y no se abren chats nuevos con él; los chats que ya existen siguen. `ResumenPublicacion.enRevision` solo viene para quien publicó. Revisar los reportes (descartar, retirar o suspender) y administrar los oficios, sus sinónimos y los escritos en "Otro" son acciones del panel del administrador (`/admin/trabajos/*`), no de este contrato.
 
+## `plaza` · `PlazaApi` (V10: P13, CU-89 en adelante)
+
+El muro de cada municipio, con tres secciones: `noticia`, `comunidad` y `mercado`. No confundir con `trabajos`: las publicaciones se llaman `PublicacionPlaza`. Las reglas están en `domain/rules/plaza/` (`niveles.ts`, `estados.ts`, `feed.ts` y `validacion.ts`); los valores y las categorías, en `CONFIG.plaza`. El autor es `{ tipo: 'usuario' | 'negocio', id }` y cada autor tiene un `PerfilPlaza` (nivel `nuevo` o `confiable`, verificación y rol), que se crea al primer uso.
+
+Fase 1, publicaciones y feed:
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `feed` | `GET /plaza/publicaciones?municipio=&seccion=&categoria=&cursor=` | — | `PaginaFeedPlaza`: solo `publicada`; las fijadas vigentes arriba y solo en la primera página; luego por `publicadaEn` de la más nueva a la más antigua (empate por `id`); 20 por página; `siguiente` es un cursor opaco | — |
+| `detalle` | `GET /plaza/publicaciones/:id` | — | `PublicacionPlazaDetalle`. `motivoEstado` solo viene para el autor y los moderadores | `no_encontrado` (no existe, o no está publicada y quien mira no es el autor ni moderador) |
+| `miPerfil` | `GET /plaza/perfil` | — | `MiPerfilPlaza`: nivel, verificación, rol, `secciones` donde puede publicar (RN-68), `sinRevision` (RN-69) y cuántas aprobadas faltan | — |
+| `misPublicaciones` | `GET /plaza/mis-publicaciones` | — | `PublicacionPlazaVista[]` en cualquier estado, la más reciente primero | — |
+| `publicar` | `POST /plaza/publicaciones` | `NuevaPublicacionPlaza` (sección, categoría, texto de 10 a 2.000, hasta 5 medios como ids de archivo; en el Mercado, título de 3 a 80, precio o `null` = a convenir y al menos una foto). El municipio es el de la cuenta; solo el administrador puede enviar `municipioId` | `PublicacionPlazaVista` en `pendiente` (cuenta nueva) o `publicada` (confiable, verificada o moderador) | `datos_invalidos` (categoría de otra sección, "Promociones" sin ser negocio verificado, largos, fotos), `no_permitido` (Noticias sin ser administrador, entidad o reportero), `texto_no_permitido` (desde la fase 3) |
+| `editar` | `PATCH /plaza/publicaciones/:id` | `CambiosPublicacionPlaza` (texto, título, precio, categoría, medios) | `PublicacionPlazaVista`. Una cuenta nueva que edita una `publicada` la devuelve a `pendiente` (RN-71) | `no_permitido` (no es el autor), `transicion_invalida` (solo se edita en `pendiente` o `publicada`), `datos_invalidos` |
+| `eliminar` | `DELETE /plaza/publicaciones/:id` | — | — Pasa a `eliminada`; el contenido se conserva para auditoría (RN-87) | `no_permitido`, `transicion_invalida` (ya eliminada) |
+| `pendientes` | `GET /plaza/moderacion/pendientes?municipio=` | — | `PublicacionPlazaVista[]`, la más antigua primero (CU-105) | `no_permitido` (sin rol de moderador o administrador) |
+| `aprobar` | `POST /plaza/moderacion/:id/aprobar` | — | — Pasa a `publicada`, suma una aprobada al autor (a la tercera pasa a `confiable`) y le avisa | `no_permitido`, `transicion_invalida` |
+| `rechazar` | `POST /plaza/moderacion/:id/rechazar` | `{ motivo }` (obligatorio) | — Pasa a `rechazada` y el autor recibe el motivo | `no_permitido`, `transicion_invalida`, `datos_invalidos` (sin motivo) |
+
+Cada aprobación o rechazo queda en el registro de acciones de moderación con quién lo hizo. Las fotos se suben antes con `POST /archivos` (un `tipo` nuevo para La Plaza) y la publicación solo lleva los ids, con la miniatura de 400 px aparte (ver "Archivos").
+
 ## `tiempoReal` y `reloj`
 
 - `tiempoReal.escuchar` se implementa con el WebSocket `wss://api.domiapp.co/v1/tiempo-real` (detalle en `eventos-tiempo-real.md`).
@@ -356,6 +378,8 @@ Hoy las fotos viajan como `data:` JPEG comprimido (`platform/camera.ts`, 640 px,
 
 1. `POST /archivos` con `multipart/form-data` (`tipo`: `documento` | `selfie` | `comprobante` | `factura` | `recibo` | `entrega` | `chat` | `queja` | `carga`) → `{ id, url }` (URL firmada y temporal).
 2. Los cuerpos de arriba envían el `id` del archivo en el mismo campo donde hoy va el `data:` (`foto`, `comprobante`, `cedulaFoto`…).
+
+Las fotos de La Plaza (V10) ya viajan así: la pantalla las guarda en IndexedDB en 1280 px y JPEG 0,75 más una miniatura de 400 px, y la publicación lleva `{ ref, refMiniatura, ancho, alto }`. Las del seed son URL fijas (`/plaza/*.svg`).
 
 El video y el audio ya viajan como `{ id, segundos }`: el archivo vive en IndexedDB (`platform/archivos.ts`) y solo hay que cambiar ese módulo por la subida. Límites: `CONFIG.referencia`.
 
