@@ -5,6 +5,7 @@ import { ApiError } from '@/api/errores'
 import { CONFIG, TIEMPO } from '@/domain/config'
 import { dinero } from '@/domain/formato'
 import { vencerSaldo } from '@/domain/rules/retardos'
+import { premiosDelDia } from '@/domain/rules/plaza/reportes'
 import {
   calcularRodamiento,
   claveDia,
@@ -20,7 +21,7 @@ import { ahora } from '../clock'
 import { notificar } from './notificar'
 import { anotar, avisarUsuario, comoPrestador, copia, escribir, instanteDeDia, red, usuarioDeSesion } from './util'
 
-/** Lo que trabajó un prestador en un día: servicios, rutas compartidas y viajes perdidos. */
+/** Lo que trabajó un prestador en un día: servicios, rutas compartidas, viajes perdidos y reportes de La Plaza publicados (RN-86). */
 export function cuentaDelDia(db: DB, prestadorId: string, dia: string) {
   let servicios = 0
   let rutasCompartidas = 0
@@ -35,7 +36,8 @@ export function cuentaDelDia(db: DB, prestadorId: string, dia: string) {
       if (ev && claveDia(ev.en) === dia) cancelacionesCliente++
     }
   }
-  return { servicios, rutasCompartidas, cancelacionesCliente }
+  const premiosReporte = premiosDelDia(db.plazaReportes ?? [], prestadorId, dia)
+  return { servicios, rutasCompartidas, cancelacionesCliente, premiosReporte }
 }
 
 function rodamientosDe(db: DB, prestadorId: string): Rodamiento[] {
@@ -152,7 +154,7 @@ export function cerrarDiasPendientes(): Rodamiento[] {
         const id = `rod-${p.id}-${dia}`
         if (db.rodamientos.some((r) => r.id === id)) continue
         const cuenta = cuentaDelDia(db, p.id, dia)
-        if (cuenta.servicios + cuenta.rutasCompartidas + cuenta.cancelacionesCliente === 0) continue
+        if (cuenta.servicios + cuenta.rutasCompartidas + cuenta.cancelacionesCliente + cuenta.premiosReporte === 0) continue
         const c = calcularRodamiento({ ...cuenta, periodoGratis: gratis, aFavorAnterior: aFavorActual(db, p.id) })
         const r: Rodamiento = {
           id,

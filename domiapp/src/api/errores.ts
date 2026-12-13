@@ -24,6 +24,7 @@ export type CodigoError =
   | 'transicion_invalida'
   | 'reglas_no_aceptadas'
   | 'sancionado'
+  | 'limite_reportes'
 
 /** Error que devuelve la API (simulada o real) con un mensaje listo para mostrar. */
 export class ApiError extends Error {

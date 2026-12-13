@@ -11,6 +11,7 @@ import BotonSimulador from '@/modules/simulador/BotonSimulador.vue'
 import BotonDisenos from '@/disenos/BotonDisenos.vue'
 import AvisoSesionCerrada from '@/modules/comun/AvisoSesionCerrada.vue'
 import AvisoSinConexion from '@/modules/comun/AvisoSinConexion.vue'
+import AlertaPlaza from '@/modules/plaza/AlertaPlaza.vue'
 import { fijarPreferenciasAviso } from '@/platform/notifier'
 
 const sesion = useSesion()
@@ -68,6 +69,7 @@ const BotonColor = import.meta.env.DEV ? defineAsyncComponent(() => import('@/di
     <ToastHost />
     <AvisoSesionCerrada />
     <AvisoSinConexion />
+    <AlertaPlaza />
     <BotonSimulador v-if="esDev" />
     <BotonDisenos v-if="esDev" />
     <component :is="BotonColor" v-if="BotonColor" />

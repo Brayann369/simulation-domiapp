@@ -5,7 +5,7 @@
 // moderador aparece sin recargar (evento `cambio`).
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Ban, ChevronDown, FileText, MapPin, Newspaper, PenLine } from 'lucide-vue-next'
+import { Ban, ChevronDown, FileText, MapPin, Megaphone, Newspaper, PenLine } from 'lucide-vue-next'
 import { api } from '@/api'
 import type { PublicacionPlazaVista } from '@/api'
 import { CONFIG } from '@/domain/config'
@@ -147,8 +147,12 @@ const VACIO: Record<string, string> = {
       <PenLine class="size-5" aria-hidden="true" />Publicar en {{ NOMBRE_SECCION[seccion] }}
     </UiButton>
     <p v-else-if="perfil && seccion === 'noticia'" class="rounded-2xl bg-sky-50 px-3 py-2 text-sm text-sky-900">
-      En Noticias publican la alcaldía, las entidades oficiales y los reporteros verificados. Tú puedes publicar en Comunidad y Mercado.
+      En Noticias publican la alcaldía, las entidades oficiales y los reporteros verificados. Tú puedes publicar en Comunidad y Mercado{{ perfil.puedeReportar ? ', y enviarnos un reporte de lo que ves en la calle' : '' }}.
     </p>
+    <!-- Fase 4 (CU-104): el domiciliario manda reportes desde la calle. -->
+    <UiButton v-if="perfil?.puedeReportar && !perfil.sancion && seccion === 'noticia'" variante="secundario" bloque tamano="md" @click="router.push({ name: 'plaza-reporte' })">
+      <Megaphone class="size-5" aria-hidden="true" />Enviar reporte
+    </UiButton>
 
     <UiErrorReintentar v-if="error" :mensaje="error" @reintentar="reintentar" />
     <div v-else-if="cargando || !vigente" class="flex flex-col gap-3"><UiSkeleton alto="14rem" /><UiSkeleton alto="14rem" /></div>

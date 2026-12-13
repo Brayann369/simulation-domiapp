@@ -1,5 +1,6 @@
 // Bus de eventos entre pestañas. Cada pestaña simula un teléfono; el bus hace de "tiempo real".
 // Los nombres de evento son los que luego tendrá el WebSocket del backend real.
+import type { AlertaPlaza } from '@/api/contratos'
 
 export type EventoBus =
   | { tipo: 'db' }
@@ -7,6 +8,8 @@ export type EventoBus =
   | { tipo: 'sesion:cerrada'; usuarioId: string; deviceId: string; motivo: string }
   | { tipo: 'usuario:actualizado'; usuarioId: string }
   | { tipo: 'bitacora' }
+  /** V10 (CU-109): noticia urgente con alerta; cada pestaña mira si es de su municipio. */
+  | { tipo: 'plaza:alerta'; alerta: AlertaPlaza }
 
 type Oyente = (e: EventoBus) => void
 

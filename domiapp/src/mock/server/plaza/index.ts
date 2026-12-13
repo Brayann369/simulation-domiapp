@@ -5,10 +5,14 @@ import { plazaPublicacionesMock } from './publicaciones'
 import { plazaModeracionMock } from './moderacion'
 import { plazaInteraccionMock } from './interaccion'
 import { plazaDenunciasMock } from './denuncias'
+import { plazaNoticiasMock } from './noticias'
+import { plazaReportesMock } from './reportes'
 
 export const plazaMock: PlazaApi = {
   ...plazaPublicacionesMock,
   ...plazaModeracionMock,
   ...plazaInteraccionMock,
   ...plazaDenunciasMock,
+  ...plazaNoticiasMock,
+  ...plazaReportesMock,
 }

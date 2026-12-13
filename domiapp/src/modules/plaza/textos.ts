@@ -2,7 +2,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type { AutorPlazaVista, SancionPlazaVista } from '@/api'
 import { dinero, fechaHora } from '@/domain/formato'
-import type { EstadoPublicacionPlaza, MotivoDenunciaPlaza, SeccionPlaza, TipoSancionPlaza, Usuario, VerificacionPlaza } from '@/domain/types'
+import type { EstadoPublicacionPlaza, EstadoReportePlaza, MotivoDenunciaPlaza, SeccionPlaza, TipoSancionPlaza, Usuario, VerificacionPlaza } from '@/domain/types'
 import { esPrestador } from '@/domain/types'
 
 export const SECCIONES: readonly { id: SeccionPlaza; texto: string; slug: string }[] = [
@@ -91,3 +91,15 @@ export const hastaSancion = (s: Pick<SancionPlazaVista, 'hasta'>) => (s.hasta ==
 
 /** Aviso para quien está sancionado (RN-85). */
 export const textoSancion = (s: SancionPlazaVista) => `No puedes publicar, comentar ni denunciar en La Plaza ${hastaSancion(s)}. Motivo: ${s.motivo}`
+
+// --- Fase 4 ---
+
+/** CU-104: cómo ve el domiciliario el estado de su reporte. */
+export const ESTADO_REPORTE: Record<EstadoReportePlaza, { texto: string; tono: Tono }> = {
+  nuevo: { texto: 'En revisión', tono: 'alerta' },
+  publicado: { texto: 'Publicado', tono: 'exito' },
+  descartado: { texto: 'No se publicó', tono: 'neutro' },
+}
+
+/** Aviso de seguridad de la pantalla de reporte (P13, sección 15). */
+export const AVISO_REPORTE = 'Solo con la moto detenida. No fotografíes heridos.'

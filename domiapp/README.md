@@ -33,7 +33,7 @@ En la pantalla de entrada (o en `/sim` → *Entrar como…*) se entra en un toqu
 | Cliente verificado | Andrés Pardo Suárez | 300 222 3344 | todos los servicios, contacto de confianza, negocios y rutas |
 | Cliente con verificación pendiente | Marcela Díaz Ortiz | 300 333 4455 | aprobar o rechazar la verificación desde `/sim` |
 | Cliente suspendido | Jorge Castro León | 300 444 5566 | pantalla de suspensión y su fin con el reloj |
-| Domiciliario responsable | Carlos Ruiz Mendoza | 310 100 0001 | turno, ofertas, servicio completo, traslados de niños |
+| Domiciliario responsable | Carlos Ruiz Mendoza | 310 100 0001 | turno, ofertas, servicio completo, traslados de niños; en La Plaza, Enviar reporte (V10) |
 | Domiciliario con 5 quejas este mes | Luisa Fernanda Cely | 310 100 0005 | quejas del mes y aviso de evaluación (RN-25) |
 | Domiciliario con deuda de rodamiento | Jhon Fredy Lozano | — | bloqueo por rodamiento y pago (CU-51, CU-52) |
 | Domiciliario pendiente de aprobación | Camilo Herrera Niño | 310 100 0012 | pantalla de espera y aprobación desde `/sim` |
@@ -65,6 +65,7 @@ npm run e2e:ui      # Playwright con su interfaz, para depurar
 - `plaza-dos-telefonos.spec.ts`: dos pestañas (Laura y Andrés). Laura, cuenta nueva, publica en Comunidad y queda en revisión; Andrés no la ve hasta que se aprueba en `/sim`, y le aparece sin recargar. Andrés, Confiable, publica en el Mercado con dos fotos y sale de inmediato.
 - `plaza-interaccion.spec.ts`: dos pestañas (Andrés y Laura) y una sin sesión. Laura comenta la pregunta de Andrés y a él le aparece sin recargar; Andrés responde y a Laura le llega el aviso; Me gusta, Compartir (copia el enlace) y la página pública `/pl/:id`, que no muestra lo que está en revisión.
 - `plaza-moderacion.spec.ts`: dos pestañas (Andrés y Laura). Laura hace la tercera denuncia de una publicación sospechosa y a Andrés se le quita del feed sin recargar; el filtro no deja comentar un insulto. Desde `/sim` se retira la publicación sancionando a su autor y se sanciona a Laura 7 días: a ella le cambia la pantalla sin recargar, puede leer pero no comentar ni publicar, y su cuenta sigue activa.
+- `plaza-alerta.spec.ts`: tres pestañas (Andrés, el domiciliario y `/sim`). El domiciliario envía un reporte; el administrador lo publica como noticia urgente desde `/sim`; a Andrés le llega la alerta sin recargar y abre la noticia con el crédito al domiciliario, que ve su reporte publicado con los $500 de descuento en el rodamiento.
 - `sin-scroll-horizontal.spec.ts`: ninguna pantalla principal de los dos roles tiene scroll horizontal a 360 px, y ninguna etiqueta de la barra de pestañas se sale de su casilla.
 
 Todas fallan si aparece un error en la consola. Las teselas del mapa se sirven vacías para no depender de la red.

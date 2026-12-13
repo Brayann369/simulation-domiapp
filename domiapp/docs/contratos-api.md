@@ -37,6 +37,7 @@ Cuerpo de error único, que el cliente convierte en `ApiError(codigo, mensaje)` 
 | `celular_registrado`, `servicio_en_curso`, `ya_en_turno`, `fuera_de_turno`, `turno_incompleto`, `rodamiento_pendiente`, `nada_que_pagar` | 409 |
 | `codigo_invalido`, `codigo_vencido` | 422 |
 | `espera_reenvio` | 429 (con `Retry-After`) |
+| `limite_reportes` (V10: el domiciliario ya envió los 5 reportes de La Plaza del día, RN-86) | 429 |
 | `red` | lo genera el cliente cuando no hay respuesta (sin HTTP) |
 | `almacenamiento_lleno` | solo existe en el mock (localStorage lleno) |
 
@@ -100,6 +101,8 @@ Mientras está en turno o activo, el prestador envía su ubicación por el WebSo
 | --- | --- | --- | --- | --- |
 | `resumen` | `GET /prestador/rodamiento` | — | `ResumenRodamiento` | — |
 | `pagar` | `POST /prestador/rodamiento/pagos` | `{ comprobante }` (archivo) | `ResumenRodamiento` | `nada_que_pagar` |
+
+V10 (RN-86): cada `Rodamiento` trae `premiosReporte` (reportes de La Plaza que se publicaron ese día) y `premio` (`premiosReporte × CONFIG.plaza.premioReportePesos`, hoy $500 provisional). El premio se resta de la comisión como la compensación por cancelaciones, también en el periodo gratis, y lo que sobra queda a favor. `ResumenRodamiento.hoy` suma `premiosReporte`.
 
 ## `servicios` · `ServiciosApi` (P03, P04, P05, P07, P08)
 
@@ -400,6 +403,23 @@ Fase 3, moderación. Reglas en `domain/rules/plaza/` (`filtro.ts`, `denuncias.ts
 | `guardarPalabrasProhibidas` | `PUT /plaza/moderacion/palabras` | `string[]` | `string[]` normalizada (sin tildes, en minúsculas, sin repetidas) | `no_permitido` (solo administrador) |
 
 El filtro compara palabras o frases completas después de normalizar el texto: sin tildes, en minúsculas y con las letras repetidas reducidas ("imbéciiil" cuenta como "imbecil"). El servidor real debe aplicar la misma normalización.
+
+Fase 4, noticias, cuentas verificadas y reportes. Reglas en `domain/rules/plaza/` (`alertas.ts`, `reportes.ts` y `cuentas.ts`); valores en `CONFIG.plaza` (`maxAlertasDiaMunicipio`, `horasFijadaUrgente`, `maxFijadasPorPestana`, `maxReportesDiaDomiciliario`, `maxFotosReporte`, `minCaracteresReporte`, `maxCaracteresReporte`, `premioReportePesos`, `horasFijadaPorDefecto`). `NuevaPublicacionPlaza` suma `urgente?` (solo en Noticias, para la entidad oficial y el administrador; si no, `no_permitido`). `PublicacionPlazaVista` suma `alertaEnviada?` (en una urgente) y `fijadaHasta?`. `MiPerfilPlaza` suma `puedeMarcarUrgente` y `puedeReportar`.
+
+Una urgente queda fijada 6 horas. Si hay cupo (2 alertas por municipio al día, contadas con el día del reloj), se notifica a todas las cuentas del municipio menos al autor y se emite `plaza:alerta`. Sin cupo, se publica fijada sin alerta y se le avisa al autor (RN-75). Si la pestaña ya tiene 3 fijadas, la urgente quita la que vence primero entre las no urgentes (RN-76).
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `marcarUrgente` | `POST /plaza/publicaciones/:id/urgente` | — | `{ alertaEnviada }` (CU-109). La entidad, sobre sus noticias; el administrador, sobre cualquiera | `no_permitido`, `datos_invalidos` (no es noticia o ya es urgente), `transicion_invalida` (no está publicada) |
+| `fijar` | `POST /plaza/moderacion/:id/fijar` | `{ horas }` | — (CU-108). Volver a fijar una fijada cambia la hora | `no_permitido` (solo administrador), `datos_invalidos` (3 fijadas vigentes en la pestaña, horas inválidas, no publicada) |
+| `desfijar` | `DELETE /plaza/moderacion/:id/fijar` | — | — | `no_permitido`, `datos_invalidos` (no está fijada) |
+| `verificarCuenta` | `PUT /plaza/cuentas/:tipo/:id/verificacion` | `{ tipo: 'ninguna' \| 'entidad' \| 'reportero' \| 'negocio', nombre? }` | — (CU-110). La entidad necesita `nombre` (sale en vez del nombre de la cuenta); `negocio` solo para negocios y un negocio solo lleva esa. Avisa al usuario | `no_permitido` (solo administrador), `datos_invalidos`, `no_encontrado` |
+| `cambiarRol` | `PUT /plaza/cuentas/usuario/:id/rol` | `{ rol: 'usuario' \| 'moderador' \| 'admin' }` | — Avisa al usuario | `no_permitido` (solo administrador; no cambia su propio rol), `no_encontrado` |
+| `enviarReporte` | `POST /plaza/reportes` | `NuevoReportePlaza` (`texto` de una línea, de 5 a 140; `fotos` de 1 a 3 como ids de archivo; `mostrarNombre`) | `ReportePlazaVista` en `nuevo`. La ubicación es la del domiciliario al enviarlo (CU-104) | `no_permitido` (no es domiciliario), `sancionado`, `limite_reportes` (5 al día, RN-86), `datos_invalidos`, `texto_no_permitido` |
+| `misReportes` | `GET /plaza/reportes/mios` | — | `MisReportesPlaza`: los suyos (el más reciente primero), `enviadosHoy` y `restantesHoy` | — |
+| `reportesNuevos` | `GET /plaza/moderacion/reportes?municipio=` | — | `ReportePlazaVista[]` en `nuevo`, el más antiguo primero, con `domiciliario` | `no_permitido` (sin rol de moderador) |
+| `convertirReporte` | `POST /plaza/moderacion/reportes/:id/publicar` | `NoticiaDesdeReporte` (`categoria`, `texto`, `medios?` (por defecto las fotos del reporte), `urgente?` solo para el administrador) | `PublicacionPlazaVista` publicada en Noticias con `creditoReportero` ("Reportado por un domiciliario DomiApp", o con su nombre si lo eligió). La firma el administrador que la convierte o, si es un moderador, la cuenta del equipo de DomiApp. El reporte pasa a `publicado`, se marca el premio (RN-86) y se avisa al domiciliario (CU-107) | `no_permitido`, `transicion_invalida` (ya revisado), `datos_invalidos`, `no_encontrado` |
+| `descartarReporte` | `POST /plaza/moderacion/reportes/:id/descartar` | `{ motivo? }` | — Pasa a `descartado`, sin premio ni penalidad; se avisa al domiciliario | `no_permitido`, `transicion_invalida`, `no_encontrado` |
 
 ## `tiempoReal` y `reloj`
 

@@ -7,6 +7,9 @@ import { transicionar, venceMercado } from '@/domain/rules/plaza/estados'
 import { paginaFeed } from '@/domain/rules/plaza/feed'
 import { estadoInicial, esModerador, publicaSinRevision, puedePublicarEn, seccionesPermitidas } from '@/domain/rules/plaza/niveles'
 import { sancionActiva } from '@/domain/rules/plaza/sanciones'
+import { puedeMarcarUrgente } from '@/domain/rules/plaza/alertas'
+import { puedeReportar } from '@/domain/rules/plaza/reportes'
+import { alertaSiSalio, aplicarUrgente, emitirAlerta } from './noticias'
 import { errorPublicacion, SECCIONES_PLAZA, type DatosAValidar } from '@/domain/rules/plaza/validacion'
 import type { MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza } from '@/domain/types'
 import { leer, nuevoId, type DB } from '../../db'
@@ -28,7 +31,7 @@ import {
 const NOMBRE_SECCION: Record<SeccionPlaza, string> = { noticia: 'Noticias', comunidad: 'Comunidad', mercado: 'Mercado' }
 
 /** Referencias de fotos (o videos) ya guardadas; el servidor les pone id y orden. */
-function mediosDe(lista: readonly NuevoMedioPlaza[] | undefined, prefijo: string): MedioPlaza[] {
+export function mediosDe(lista: readonly NuevoMedioPlaza[] | undefined, prefijo: string): MedioPlaza[] {
   return (lista ?? []).map((m, i): MedioPlaza => {
     if (!m || typeof m.ref !== 'string' || !m.ref || (m.tipo !== 'imagen' && m.tipo !== 'video'))
       throw new ApiError('datos_invalidos', 'Una de las fotos no se guardó bien. Vuelve a agregarla')
@@ -59,15 +62,27 @@ function datosLimpios(seccion: SeccionPlaza, d: Omit<NuevaPublicacionPlaza, 'sec
 }
 
 /** Lanza el error del contrato si los datos no cumplen las reglas. */
-function validar(d: DatosAValidar, perfil: PerfilPlaza): void {
-  if (SECCIONES_PLAZA.includes(d.seccion) && !puedePublicarEn(d.seccion, perfil))
+function validar(d: DatosAValidar, perfil: PerfilPlaza, comoModerador = false): void {
+  if (SECCIONES_PLAZA.includes(d.seccion) && !comoModerador && !puedePublicarEn(d.seccion, perfil))
     throw new ApiError('no_permitido', 'En Noticias solo publican entidades oficiales, reporteros verificados y el equipo de DomiApp')
   const error = errorPublicacion(d, perfil)
   if (error) throw new ApiError('datos_invalidos', error)
 }
 
-/** Crea la publicación con el estado que corresponde al perfil (RN-69). La usan la API y el simulador. */
-export function crearPublicacion(db: DB, autor: PublicacionPlaza['autor'], municipioId: string, d: NuevaPublicacionPlaza, t: number): PublicacionPlaza {
+/** Datos que solo pone el servidor (Fase 4: noticia desde un reporte, CU-107). */
+export interface ExtraPublicacion {
+  /** Un moderador publica en Noticias a partir de un reporte. */
+  comoModerador?: boolean
+  creditoReportero?: string
+  reporteOrigenId?: string
+}
+
+/**
+ * Crea la publicación con el estado que corresponde al perfil (RN-69). La usan la API y el simulador.
+ * Si viene urgente y sale publicada, la fija y, con cupo, envía la alerta (CU-109): el llamador emite el
+ * evento con `alertaSiSalio` después de escribir.
+ */
+export function crearPublicacion(db: DB, autor: PublicacionPlaza['autor'], municipioId: string, d: NuevaPublicacionPlaza, t: number, extra: ExtraPublicacion = {}): PublicacionPlaza {
   if (!db.municipios.some((m) => m.id === municipioId)) throw new ApiError('datos_invalidos', 'Elige un municipio válido')
   const perfil = perfilOCrear(db, autor)
   // CU-91: las reglas se aceptan una vez, antes de la primera publicación.
@@ -77,7 +92,9 @@ export function crearPublicacion(db: DB, autor: PublicacionPlaza['autor'], munic
   const id = nuevoId('pl')
   const medios = mediosDe(d.medios, id)
   const datos = datosLimpios(d.seccion, d, medios)
-  validar(datos, perfil)
+  validar(datos, perfil, extra.comoModerador)
+  if (d.urgente && (datos.seccion !== 'noticia' || !puedeMarcarUrgente(perfil)))
+    throw new ApiError('no_permitido', 'Solo las entidades oficiales y el equipo de DomiApp marcan una noticia como urgente')
   exigirTextoPermitido(db, datos.titulo, datos.texto)
   const estado = estadoInicial(perfil)
   const p: PublicacionPlaza = {
@@ -96,12 +113,15 @@ export function crearPublicacion(db: DB, autor: PublicacionPlaza['autor'], munic
     totalMeGusta: 0,
     totalDenuncias: 0,
     creadaEn: t,
+    creditoReportero: extra.creditoReportero,
+    reporteOrigenId: extra.reporteOrigenId,
   }
   if (estado === 'publicada') {
     p.publicadaEn = t
     if (p.seccion === 'mercado') p.venceEn = venceMercado(t)
   }
   db.plazaPublicaciones.push(p)
+  if (d.urgente && estado === 'publicada') aplicarUrgente(db, p, autor.tipo === 'usuario' ? autor.id : 'sistema', t)
   return p
 }
 
@@ -115,6 +135,8 @@ function miPerfilDe(db: DB, usuarioId: string, t: number): MiPerfilPlaza {
     sinRevision: publicaSinRevision(perfil),
     aprobadasParaConfiable: CONFIG.plaza.aprobadasParaConfiable,
     sancion: s ? { id: s.id, tipo: s.tipo, motivo: s.motivo, desde: s.desde, hasta: s.hasta } : undefined,
+    puedeMarcarUrgente: puedeMarcarUrgente(perfil),
+    puedeReportar: puedeReportar(db.usuarios.find((u) => u.id === usuarioId)?.rol ?? 'cliente'),
   }
 }
 
@@ -180,16 +202,18 @@ export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerf
 
   async publicar(d) {
     await red()
-    return escribir((db) => {
+    const { publicada, alerta } = escribir((db) => {
       const u = usuarioDeSesion(db)
       const autor = autorUsuario(u.id)
       const perfil = perfilOCrear(db, autor)
       const municipioId = d.municipioId && perfil.rol === 'admin' ? d.municipioId : u.municipioId
       const t = ahora()
       const p = crearPublicacion(db, autor, municipioId, d, t)
-      anotar(db, 'sistema', `La Plaza: ${u.nombre} publicó en ${NOMBRE_SECCION[p.seccion]}${p.estado === 'pendiente' ? ' (en revisión)' : ''}`)
-      return copia(vista(db, p, miradaDe(db, u.id), t))
+      anotar(db, 'sistema', `La Plaza: ${u.nombre} publicó en ${NOMBRE_SECCION[p.seccion]}${p.estado === 'pendiente' ? ' (en revisión)' : ''}${p.urgente ? ' (urgente)' : ''}`)
+      return { publicada: copia(vista(db, p, miradaDe(db, u.id), t)), alerta: alertaSiSalio(db, p, t) }
     })
+    emitirAlerta(alerta)
+    return publicada
   },
 
   async editar(publicacionId, cambios: CambiosPublicacionPlaza) {

@@ -678,6 +678,9 @@ export interface Rodamiento {
   compensacion: number
   /** Saldo a favor de días anteriores que se descontó. */
   aFavorAplicado: number
+  /** V10 (RN-86): reportes de La Plaza publicados ese día y lo que se descontó por ellos. */
+  premiosReporte?: number
+  premio?: number
   /** Lo que debe pagar (nunca negativo). */
   aPagar: number
   /** Lo que queda a favor del prestador para el día siguiente. */
@@ -1012,6 +1015,8 @@ export interface PublicacionPlaza {
   motivoEstado?: string
   urgente: boolean
   fijadaHasta?: Instante
+  /** CU-109, RN-75: cuándo salió la alerta a todo el municipio (una urgente sin cupo no la tiene). */
+  alertaEnviadaEn?: Instante
   /** Solo Mercado (RN-73). */
   venceEn?: Instante
   reporteOrigenId?: Id
@@ -1087,11 +1092,54 @@ export interface SancionPlaza {
   levantadaPor?: Id
 }
 
+export type EstadoReportePlaza = 'nuevo' | 'publicado' | 'descartado'
+
+/**
+ * CU-104: lo que un domiciliario manda desde la calle. Lo revisa un moderador en PlazaSim y, si lo
+ * publica como noticia (CU-107), el domiciliario recibe el premio en el rodamiento (RN-86).
+ */
+export interface ReportePlaza {
+  id: Id
+  domiciliarioId: Id
+  municipioId: Id
+  /** Una línea. */
+  texto: string
+  /** 1 a 3 fotos. */
+  fotos: MedioPlaza[]
+  /** Se toma sola de la ubicación del domiciliario al enviarlo. */
+  punto: Punto
+  /** Por defecto apagado: el crédito dice "un domiciliario DomiApp". */
+  mostrarNombre: boolean
+  estado: EstadoReportePlaza
+  publicacionId?: Id
+  motivoDescarte?: string
+  /** RN-86: solo si se publicó. Se descuenta del rodamiento del día en que se publicó (`revisadoEn`). */
+  premioAplicado: boolean
+  revisadoPor?: Id
+  revisadoEn?: Instante
+  creadoEn: Instante
+}
+
 /** Lo que queda en la bitácora de moderación de La Plaza. `moderadorId` es 'sistema' en lo automático. */
 export interface AccionModeracionPlaza {
   id: Id
   moderadorId: Id
-  accion: 'aprobar' | 'rechazar' | 'ocultar' | 'restablecer' | 'retirar' | 'verificar' | 'sancionar' | 'levantar_sancion' | 'palabras' | 'fijar' | 'urgente'
+  accion:
+    | 'aprobar'
+    | 'rechazar'
+    | 'ocultar'
+    | 'restablecer'
+    | 'retirar'
+    | 'verificar'
+    | 'cambiar_rol'
+    | 'sancionar'
+    | 'levantar_sancion'
+    | 'palabras'
+    | 'fijar'
+    | 'desfijar'
+    | 'urgente'
+    | 'convertir_reporte'
+    | 'descartar_reporte'
   tipoObjetivo: 'publicacion' | 'comentario' | 'usuario' | 'reporte' | 'palabras'
   objetivoId: Id
   motivo?: string

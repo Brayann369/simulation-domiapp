@@ -78,7 +78,7 @@ export function miradaDe(db: DB, usuarioId: string | undefined): Mirada {
 }
 
 /** RN-85: lanza `sancionado` si el usuario tiene una sanción vigente de La Plaza. Los negocios no se sancionan aquí. */
-export function exigirSinSancion(db: Pick<DB, 'plazaSanciones'>, autor: AutorPlaza, verbo: 'publicar' | 'comentar' | 'denunciar', t: number): void {
+export function exigirSinSancion(db: Pick<DB, 'plazaSanciones'>, autor: AutorPlaza, verbo: 'publicar' | 'comentar' | 'denunciar' | 'enviar reportes', t: number): void {
   if (autor.tipo !== 'usuario') return
   const s = sancionActiva(db.plazaSanciones, autor.id, t)
   if (!s) return
@@ -107,7 +107,9 @@ export function vista(db: DB, p: PublicacionPlaza, m: Mirada, t: number): Public
     estado: p.estado,
     motivoEstado: propia || m.moderador ? p.motivoEstado : undefined,
     urgente: p.urgente,
+    alertaEnviada: p.urgente ? Boolean(p.alertaEnviadaEn) : undefined,
     fijada: p.estado === 'publicada' && fijadaVigente(p, t),
+    fijadaHasta: p.estado === 'publicada' && fijadaVigente(p, t) ? p.fijadaHasta : undefined,
     medios: [...p.medios].sort((a, b) => a.orden - b.orden),
     totalComentarios: p.totalComentarios,
     totalMeGusta: p.totalMeGusta,

@@ -7,6 +7,7 @@ import type {
   ComentarioPlaza,
   DenunciaPlaza,
   SancionPlaza,
+  ReportePlaza,
   MeGustaPlaza,
   AcuerdoTrabajo,
   AlertaTrabajo,
@@ -240,6 +241,8 @@ export interface DB {
   plazaDenuncias: DenunciaPlaza[]
   plazaSanciones: SancionPlaza[]
   plazaPalabras: string[]
+  /** Fase 4: reportes de los domiciliarios (CU-104, CU-107). */
+  plazaReportes: ReportePlaza[]
   /** Versión de los datos sembrados de La Plaza (mock/seed/plaza.ts). */
   semillaPlaza: number
 }

@@ -284,8 +284,17 @@ export const CONFIG = {
     ladoMayorFotoPx: 1280,
     ladoMiniaturaPx: 400,
     calidadFoto: 0.75,
-    /** PROVISIONAL (P13, sección 19): minutos que se descuentan al domiciliario por reporte publicado. */
-    premioReporteMinutos: 10,
+    /** Supuesto del prototipo: la línea de un reporte de domiciliario (CU-104). */
+    minCaracteresReporte: 5,
+    maxCaracteresReporte: 140,
+    /**
+     * PROVISIONAL (P13, sección 19): pesos que se descuentan del rodamiento del domiciliario por cada
+     * reporte que se publica (RN-86). Decisión del usuario: el premio va al rodamiento, no al retardo.
+     * Mismo valor que la compensación por viaje perdido mientras se define el definitivo.
+     */
+    premioReportePesos: 500,
+    /** Supuesto del prototipo: horas que dura una fijada desde PlazaSim si no se elige otra cosa (CU-108). */
+    horasFijadaPorDefecto: 24,
     /** RN-67: categorías válidas de cada sección. `soloNegocios`: solo la usan negocios verificados (RN-74). */
     categorias: {
       noticia: [

@@ -4,14 +4,21 @@
 import { TIEMPO } from '@/domain/config'
 import { venceMercado } from '@/domain/rules/plaza/estados'
 import type { AutorPlaza, Cliente, ComentarioPlaza, MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza, Usuario } from '@/domain/types'
+import { esPrestador } from '@/domain/types'
 import type { DB } from '../db'
 
 /**
  * 1: cuentas verificadas, moderador, administrador y publicaciones iniciales (Fase 1).
  * 2: comentarios con respuestas y Me gusta de Andrés (Fase 2).
  * 3: palabras prohibidas y una publicación sospechosa con 2 denuncias (Fase 3).
+ * 4: un reporte de domiciliario sin revisar (Fase 4).
  */
-export const SEMILLA_PLAZA = 3
+export const SEMILLA_PLAZA = 4
+
+/** Fase 4: reporte sembrado, para que la cola de reportes no arranque vacía. */
+export const PLAZA_REPORTE_SEED = 'plr-hueco'
+/** Domiciliario bot que manda reportes (no es la cuenta demo, así p-01 empieza el día con 0). */
+export const PLAZA_DOMICILIARIO_REPORTERO = 'p-04'
 
 /** Fase 3: publicación con 2 denuncias abiertas; la tercera la oculta (RN-77). */
 export const PLAZA_SOSPECHOSA = 'pl-c-ganancias'
@@ -46,10 +53,10 @@ export const PLAZA_NEGOCIO = 'n-05'
 /** Publicación pendiente sembrada, para que la cola del moderador no arranque vacía. */
 export const PLAZA_PENDIENTE_SEED = 'pl-c-repuestos'
 
-export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'plazaDenuncias' | 'plazaSanciones' | 'plazaPalabras' | 'semillaPlaza'>
+export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'plazaDenuncias' | 'plazaSanciones' | 'plazaPalabras' | 'plazaReportes' | 'semillaPlaza'>
 
 export function coleccionesPlazaVacias(): ColeccionesPlaza {
-  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], plazaDenuncias: [], plazaSanciones: [], plazaPalabras: [], semillaPlaza: 0 }
+  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], plazaDenuncias: [], plazaSanciones: [], plazaPalabras: [], plazaReportes: [], semillaPlaza: 0 }
 }
 
 interface CuentaPlaza {
@@ -445,6 +452,23 @@ export function sembrarPlaza(db: Partial<ColeccionesPlaza> & Pick<DB, 'usuarios'
       })
     }
     sospechosa.totalDenuncias = db.plazaDenuncias!.filter((x) => x.objetivoId === PLAZA_SOSPECHOSA && x.estado === 'abierta').length
+  }
+
+  // Fase 4: un reporte sin revisar de un domiciliario bot de Barbosa.
+  const reportero = usuarios.find((u) => u.id === PLAZA_DOMICILIARIO_REPORTERO)
+  if (reportero && esPrestador(reportero) && !db.plazaReportes!.some((r) => r.id === PLAZA_REPORTE_SEED)) {
+    db.plazaReportes!.push({
+      id: PLAZA_REPORTE_SEED,
+      domiciliarioId: reportero.id,
+      municipioId: reportero.municipioId,
+      texto: 'Hueco grande en la carrera 9 con calle 12, las motos lo esquivan por el andén',
+      fotos: [{ id: `${PLAZA_REPORTE_SEED}-m1`, tipo: 'imagen', ref: '/plaza/hueco.svg', refMiniatura: '/plaza/hueco.svg', ancho: 640, alto: 480, orden: 1 }],
+      punto: { ...reportero.ubicacion },
+      mostrarNombre: false,
+      estado: 'nuevo',
+      premioAplicado: false,
+      creadoEn: ahora - 40 * TIEMPO.MIN,
+    })
   }
 
   // El contador de comentarios es siempre el de los visibles (antes de la Fase 2 era un número sembrado).

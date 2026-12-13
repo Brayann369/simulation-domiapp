@@ -11,6 +11,9 @@ import type {
   TipoSancionPlaza,
   SeccionPlaza,
   VerificacionPlaza,
+  AutorPlaza,
+  RolPlaza,
+  EstadoReportePlaza,
   CargaAcarreo,
   VehiculoCarga,
   PreferenciasCompra,
@@ -161,6 +164,8 @@ export type EventoTiempoReal =
   | { tipo: 'cambio' }
   | { tipo: 'sms'; celular: string; codigo: string }
   | { tipo: 'sesion:cerrada'; motivo: string }
+  /** V10 (CU-109): noticia urgente con cupo de alerta. La pantalla decide si es de su municipio. */
+  | { tipo: 'plaza:alerta'; alerta: AlertaPlaza }
 
 export interface TiempoRealApi {
   escuchar(oyente: (e: EventoTiempoReal) => void): () => void
@@ -222,7 +227,7 @@ export interface ResumenRodamiento {
   /** Saldo a favor acumulado que se descontará del próximo rodamiento. */
   aFavor: number
   /** Lo que lleva hoy (se cobrará mañana): servicios y estimado. */
-  hoy: { servicios: number; rutasCompartidas: number; cancelacionesCliente: number; estimado: number }
+  hoy: { servicios: number; rutasCompartidas: number; cancelacionesCliente: number; premiosReporte: number; estimado: number }
   cuenta: { banco: string; tipo: string; numero: string; titular: string; nit: string }
   /** Historial completo, más reciente primero. */
   historial: Rodamiento[]
@@ -1284,7 +1289,9 @@ export type ObjetivoReporte = ReporteTrabajos['objetivo']
 // ---------- V10: La Plaza (P13: CU-89 a CU-114) ----------
 // Fase 1: feed, detalle, publicar, editar, eliminar, mis publicaciones, mi perfil, y aprobar y
 // rechazar. Fase 2: comentarios, Me gusta, compartir y la página pública. Fase 3: reglas, denuncias,
-// ocultar, restablecer, retirar, sanciones, bitácora y palabras prohibidas. Las reglas están en `domain/rules/plaza/`; los números, en `CONFIG.plaza`.
+// ocultar, restablecer, retirar, sanciones, bitácora y palabras prohibidas. Fase 4: urgentes con alerta,
+// fijadas, verificación de cuentas, roles y reportes de domiciliarios. Las reglas están en
+// `domain/rules/plaza/`; los números, en `CONFIG.plaza`.
 
 /** Autor ya resuelto para la pantalla (RN-84: nunca anónimo). */
 export interface AutorPlazaVista {
@@ -1311,8 +1318,12 @@ export interface PublicacionPlazaVista {
   /** Motivo de rechazo o retiro: solo lo ven el autor y los moderadores. */
   motivoEstado?: string
   urgente: boolean
+  /** CU-109: en una urgente, si la alerta salió a todo el municipio (RN-75: sin cupo, sale sin alerta). */
+  alertaEnviada?: boolean
   /** Fijada vigente (sale arriba del feed). */
   fijada: boolean
+  /** Hasta cuándo está fijada, si lo está. */
+  fijadaHasta?: number
   medios: MedioPlaza[]
   totalComentarios: number
   totalMeGusta: number
@@ -1429,10 +1440,12 @@ export interface NuevaPublicacionPlaza {
   medios: NuevoMedioPlaza[]
   /** Por defecto, el municipio de la cuenta. Solo el administrador publica en otro. */
   municipioId?: string
+  /** CU-109: solo en Noticias, para entidades oficiales y el administrador. Envía la alerta si hay cupo (RN-75). */
+  urgente?: boolean
 }
 
 /** CU-95: lo que cambia. Lo que no venga se queda igual. */
-export type CambiosPublicacionPlaza = Partial<Omit<NuevaPublicacionPlaza, 'seccion' | 'municipioId'>>
+export type CambiosPublicacionPlaza = Partial<Omit<NuevaPublicacionPlaza, 'seccion' | 'municipioId' | 'urgente'>>
 
 export interface FiltroFeedPlaza {
   municipioId: string
@@ -1456,6 +1469,64 @@ export interface MiPerfilPlaza extends PerfilPlaza {
   aprobadasParaConfiable: number
   /** RN-85: si tiene una sanción vigente, no publica, comenta ni denuncia. */
   sancion?: SancionPlazaVista
+  /** Fase 4 (CU-109): entidad oficial o administrador. */
+  puedeMarcarUrgente: boolean
+  /** Fase 4 (CU-104): solo los domiciliarios envían reportes. */
+  puedeReportar: boolean
+}
+
+/** CU-104: lo que envía el domiciliario. La ubicación y la hora las pone el servidor. */
+export interface NuevoReportePlaza {
+  texto: string
+  fotos: NuevoMedioPlaza[]
+  mostrarNombre: boolean
+}
+
+/** Un reporte, para el domiciliario que lo envió y para los moderadores. */
+export interface ReportePlazaVista {
+  id: string
+  texto: string
+  fotos: MedioPlaza[]
+  punto: Punto
+  municipio: { id: string; nombre: string }
+  mostrarNombre: boolean
+  estado: EstadoReportePlaza
+  /** Si se publicó, la noticia. */
+  publicacionId?: string
+  motivoDescarte?: string
+  /** RN-86: pesos que se descuentan del rodamiento del día en que se publicó. */
+  premio?: number
+  creadoEn: number
+  revisadoEn?: number
+  /** Solo para los moderadores. */
+  domiciliario?: { id: string; nombre: string }
+}
+
+/** CU-104: los reportes del domiciliario y cuántos le quedan hoy (RN-86). */
+export interface MisReportesPlaza {
+  reportes: ReportePlazaVista[]
+  enviadosHoy: number
+  restantesHoy: number
+}
+
+/** CU-107: la noticia que redacta el moderador a partir del reporte (las fotos son las del reporte, salvo que mande otras). */
+export interface NoticiaDesdeReporte {
+  categoria: string
+  texto: string
+  medios?: NuevoMedioPlaza[]
+  /** CU-109: solo si quien convierte es administrador. */
+  urgente?: boolean
+}
+
+/** Evento `plaza:alerta`: lo reciben las pestañas con sesión en el municipio (CU-109). */
+export interface AlertaPlaza {
+  municipioId: string
+  municipio: string
+  publicacionId: string
+  titulo: string
+  texto: string
+  /** Para no mostrársela a quien la publicó. */
+  autorUsuarioId?: string
 }
 
 export interface PlazaApi {
@@ -1512,7 +1583,29 @@ export interface PlazaApi {
   /** La más reciente primero. */
   bitacora(f?: FiltroModeracionPlaza): Promise<AccionModeracionPlaza[]>
 
+  /** CU-107: publica el reporte como noticia con crédito al domiciliario y le aplica el premio (RN-86). */
+  convertirReporte(reporteId: string, noticia: NoticiaDesdeReporte): Promise<PublicacionPlazaVista>
+  /** CU-107: el domiciliario recibe un aviso, sin penalidad. */
+  descartarReporte(reporteId: string, motivo?: string): Promise<void>
+  /** CU-104: nuevos, el más antiguo primero. */
+  reportesNuevos(f?: FiltroModeracionPlaza): Promise<ReportePlazaVista[]>
+
+  // --- Reportes del domiciliario (Fase 4) ---
+  /** CU-104, RN-86: de 1 a 3 fotos y una línea; máximo 5 al día. */
+  enviarReporte(r: NuevoReportePlaza): Promise<ReportePlazaVista>
+  misReportes(): Promise<MisReportesPlaza>
+
+  // --- Entidad oficial o administrador (Fase 4) ---
+  /** CU-109: la entidad, sobre sus noticias; el administrador, sobre cualquiera. */
+  marcarUrgente(publicacionId: string): Promise<{ alertaEnviada: boolean }>
+
   // --- Solo administrador ---
+  /** CU-108, RN-76: máximo 3 fijadas vigentes por pestaña y municipio. */
+  fijar(publicacionId: string, horas: number): Promise<void>
+  desfijar(publicacionId: string): Promise<void>
+  /** CU-110: asigna o quita la insignia de entidad, reportero o negocio. */
+  verificarCuenta(autor: AutorPlaza, tipo: VerificacionPlaza, nombre?: string): Promise<void>
+  cambiarRol(usuarioId: string, rol: RolPlaza): Promise<void>
   palabrasProhibidas(): Promise<string[]>
   guardarPalabrasProhibidas(lista: string[]): Promise<string[]>
 }

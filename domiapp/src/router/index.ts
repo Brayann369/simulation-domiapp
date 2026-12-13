@@ -81,6 +81,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/plaza/publicacion/:id', name: 'plaza-publicacion', component: () => import('@/modules/plaza/PublicacionPlazaView.vue') },
   { path: '/plaza/publicar', name: 'plaza-publicar', component: () => import('@/modules/plaza/PublicarPlazaView.vue') },
   { path: '/plaza/mias', name: 'plaza-mias', component: () => import('@/modules/plaza/MisPublicacionesPlazaView.vue') },
+  // V10, Fase 4 (CU-104): solo los domiciliarios (lo valida también el servidor).
+  { path: '/p/plaza/reporte', name: 'plaza-reporte', component: () => import('@/modules/plaza/EnviarReportePlazaView.vue'), meta: { rol: 'prestador' } },
 
   {
     path: '/p',

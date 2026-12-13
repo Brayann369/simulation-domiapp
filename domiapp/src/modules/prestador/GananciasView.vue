@@ -57,6 +57,7 @@ function lineas(d: Rodamiento) {
   if (d.periodoGratis && servicios + rutas > 0) l.push({ texto: 'Periodo gratis', valor: -(servicios + rutas) })
   if (d.cancelacionesCliente > 0)
     l.push({ texto: `Viajes perdidos: ${d.cancelacionesCliente} × ${dinero(CONFIG.compensacionCancelacion)}`, valor: -d.compensacion })
+  if (d.premio) l.push({ texto: `Reportes en La Plaza: ${d.premiosReporte ?? 0} × ${dinero(CONFIG.plaza.premioReportePesos)}`, valor: -d.premio })
   if (d.aFavorAplicado > 0) l.push({ texto: 'Saldo a favor aplicado', valor: -d.aFavorAplicado })
   return l
 }

@@ -6,7 +6,7 @@ test.use({ viewport: { width: 360, height: 740 } })
 
 const PUBLICAS = ['/bienvenida', '/elegir', '/entrar', '/pl/pl-m-bici']
 const CLIENTE = ['/c/inicio', '/c/actividad', '/c/negocios', '/c/perfil', '/c/pedir/paquete', '/notificaciones', '/quejas', '/casos', '/c/bloqueados', '/c/plaza', '/c/plaza?seccion=mercado', '/plaza/publicar?seccion=mercado', '/plaza/publicacion/pl-m-bici', '/plaza/publicacion/pl-c-perro', '/plaza/mias', '/plaza/reglas']
-const PRESTADOR = ['/p/inicio', '/p/servicios', '/p/ganancias', '/p/perfil', '/p/historial', '/p/quejas', '/notificaciones', '/p/plaza']
+const PRESTADOR = ['/p/inicio', '/p/servicios', '/p/ganancias', '/p/perfil', '/p/historial', '/p/quejas', '/notificaciones', '/p/plaza', '/p/plaza/reporte']
 
 async function revisar(page: Page, rutas: string[], malas: string[]) {
   for (const ruta of rutas) {

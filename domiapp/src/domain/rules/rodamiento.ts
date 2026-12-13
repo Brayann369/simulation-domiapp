@@ -48,6 +48,8 @@ export interface EntradaRodamiento {
   periodoGratis: boolean
   /** Saldo a favor que trae de días anteriores. */
   aFavorAnterior: number
+  /** V10 (RN-86): reportes de La Plaza que se publicaron ese día. */
+  premiosReporte?: number
 }
 
 export interface CalculoRodamiento {
@@ -55,28 +57,31 @@ export interface CalculoRodamiento {
   comision: number
   /** $500 por cada viaje perdido por cancelación del cliente (también en periodo gratis). */
   compensacion: number
+  /** V10 (RN-86): premio por reportes publicados en La Plaza (también en periodo gratis). */
+  premio: number
   aFavorAplicado: number
-  /** max(0, comision − compensacion − aFavorAnterior) */
+  /** max(0, comision − compensacion − premio − aFavorAnterior) */
   aPagar: number
   /** Lo que sobra a favor del prestador para el día siguiente. */
   aFavor: number
 }
 
 /**
- * CU-50: comisión del día menos la compensación por cancelaciones (RN-32) y menos el saldo a
- * favor que traía. `servicios` y `rutasCompartidas` se cobran por separado (RN-46).
+ * CU-50: comisión del día menos la compensación por cancelaciones (RN-32), menos el premio por
+ * reportes publicados en La Plaza (RN-86) y menos el saldo a favor que traía. Lo que sobra queda a favor. `servicios` y `rutasCompartidas` se cobran por separado (RN-46).
  * aFavorAplicado es lo que se usó del saldo anterior para cubrir lo que quedaba por pagar.
  */
 export function calcularRodamiento(e: EntradaRodamiento): CalculoRodamiento {
   const { porServicio, porRutaCompartida } = CONFIG.comision
   const comision = e.periodoGratis ? 0 : e.servicios * porServicio + e.rutasCompartidas * porRutaCompartida
   const compensacion = e.cancelacionesCliente * CONFIG.compensacionCancelacion
+  const premio = Math.max(0, e.premiosReporte ?? 0) * CONFIG.plaza.premioReportePesos
   const anterior = Math.max(0, e.aFavorAnterior)
-  const deuda = comision - compensacion
+  const deuda = comision - compensacion - premio
   const aFavorAplicado = Math.min(anterior, Math.max(0, deuda))
   const aPagar = Math.max(0, deuda - anterior)
   const aFavor = Math.max(0, anterior - deuda)
-  return { comision, compensacion, aFavorAplicado, aPagar, aFavor }
+  return { comision, compensacion, premio, aFavorAplicado, aPagar, aFavor }
 }
 
 const ESTADOS_QUE_BLOQUEAN: ReadonlySet<Rodamiento['estado']> = new Set(['pendiente', 'rechazado', 'en_revision'])

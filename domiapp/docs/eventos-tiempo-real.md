@@ -59,6 +59,9 @@ El evento `cambio` se divide en eventos por recurso. La implementación HTTP de 
 | `plaza-contenido:oculto` | `tipo: 'publicacion' \| 'comentario'`, `id`, `publicacionId` | quien tiene abierto el feed o la publicación | CU-113: al llegar a 3 denuncias, o cuando un moderador lo oculta o lo retira, sale de la vista sin recargar (el autor lo sigue viendo con el aviso) |
 | `plaza-contenido:restablecido` | `tipo`, `id`, `publicacionId` | quien tiene abierto el feed o la publicación | CU-106: vuelve a mostrarse |
 | `plaza-denuncia:nueva` | `tipo`, `id`, `total` | los moderadores del municipio (canal `plaza-moderacion:{municipioId}`) | CU-106: la cola de denuncias se actualiza sin recargar |
+| `plaza:alerta` | `alerta: AlertaPlaza` (`municipioId`, `municipio`, `publicacionId`, `titulo`, `texto`, `autorUsuarioId?`) | todas las sesiones del municipio (canal `municipio:{municipioId}`, al que se suscribe la app al iniciar sesión), menos el autor | CU-109, RN-75: noticia urgente con cupo. La app abre la hoja "Alerta en …" con sonido y vibración, esté en la pantalla que esté. En el celular va además como push de alta prioridad. En el simulador es el evento `plaza:alerta` del bus y `AlertaPlaza.vue` (montada en `App.vue`) mira si es de su municipio |
+| `plaza-reporte:nuevo` | `reporte: ReportePlazaVista` | los moderadores del municipio (canal `plaza-moderacion:{municipioId}`) | CU-104: la cola de reportes se actualiza sin recargar |
+| `plaza-reporte:actualizado` | `reporte: ReportePlazaVista` | el domiciliario que lo envió | CU-107: publicado (con el premio) o descartado; su lista cambia sin recargar. El aviso va por `notificacion:nueva` |
 | `perfil-trabajador:actualizado` | `perfil: MiPerfilTrabajador` | el trabajador | verificación aprobada, "Disponible hoy" apagado, oficio unido o rechazado, oculto por reportes (CU-72 a CU-74, CU-87) |
 
 ### Eventos app → servidor
@@ -67,7 +70,7 @@ El evento `cambio` se divide en eventos por recurso. La implementación HTTP de 
 | --- | --- | --- | --- |
 | `ubicacion` | `punto`, `precision`, `rumbo?`, `en` | prestador en turno o activo | cada 5–10 s en servicio, cada 30 s esperando; en segundo plano lo manda el servicio de ubicación nativo |
 | `presencia` | — | cualquier usuario con sesión | hoy `mock/presencia.ts` (latido de 5 s que impide que los bots actúen por un usuario real); en producción basta con la conexión abierta |
-| `suscribir` / `desuscribir` | `canal` (`servicio:{id}`, `mapa:{municipioId}`, `plaza:{municipioId}:{seccion}`, `plaza-publicacion:{id}`, `plaza-moderacion:{municipioId}`) | la pantalla que lo necesita | para no mandar ubicaciones a quien no está mirando |
+| `suscribir` / `desuscribir` | `canal` (`servicio:{id}`, `mapa:{municipioId}`, `plaza:{municipioId}:{seccion}`, `plaza-publicacion:{id}`, `plaza-moderacion:{municipioId}`, `municipio:{municipioId}`) | la pantalla que lo necesita | para no mandar ubicaciones a quien no está mirando |
 | `pong` | — | todos | latido |
 
 Todo lo que cambia datos (aceptar, validar código, enviar mensaje…) sigue yendo por REST (`contratos-api.md`): el WebSocket solo avisa.

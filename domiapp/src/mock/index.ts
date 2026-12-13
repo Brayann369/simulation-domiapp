@@ -43,6 +43,7 @@ export const apiMock: Api = {
           oyente({ tipo: 'sms', celular: e.celular, codigo: e.codigo })
         else if (e.tipo === 'sesion:cerrada' && e.deviceId === deviceId())
           oyente({ tipo: 'sesion:cerrada', motivo: e.motivo })
+        else if (e.tipo === 'plaza:alerta') oyente({ tipo: 'plaza:alerta', alerta: e.alerta })
       })
     },
   },

@@ -59,6 +59,7 @@ describe('cálculo del rodamiento (CU-50)', () => {
     expect(calcularRodamiento(entrada({ servicios: 5, rutasCompartidas: 2 }))).toEqual({
       comision: 1800,
       compensacion: 0,
+      premio: 0,
       aFavorAplicado: 0,
       aPagar: 1800,
       aFavor: 0,
@@ -72,7 +73,7 @@ describe('cálculo del rodamiento (CU-50)', () => {
 
   it('en periodo gratis no hay comisión pero la compensación queda a favor', () => {
     const r = calcularRodamiento(entrada({ servicios: 10, rutasCompartidas: 3, cancelacionesCliente: 2, periodoGratis: true }))
-    expect(r).toEqual({ comision: 0, compensacion: 1000, aFavorAplicado: 0, aPagar: 0, aFavor: 1000 })
+    expect(r).toEqual({ comision: 0, compensacion: 1000, premio: 0, aFavorAplicado: 0, aPagar: 0, aFavor: 1000 })
   })
 
   it('descuenta el saldo a favor anterior y arrastra lo que sobra', () => {

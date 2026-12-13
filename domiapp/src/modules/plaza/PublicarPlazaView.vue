@@ -4,9 +4,10 @@
 // guardan en el teléfono antes de enviar. Si la cuenta es nueva, avisa que quedará en revisión (RN-69,
 // RN-71). Las reglas las valida el servidor; aquí solo se reflejan para avisar antes. Fase 3: antes de la
 // primera publicación pide aceptar las reglas (CU-91), y con una sanción vigente no deja publicar (RN-85).
+// Fase 4: en Noticias, la entidad oficial y el administrador pueden marcarla urgente (CU-109, RN-75).
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Ban, Clock, Send } from 'lucide-vue-next'
+import { Ban, Clock, Send, TriangleAlert } from 'lucide-vue-next'
 import { api } from '@/api'
 import type { MiPerfilPlaza, NuevaPublicacionPlaza, PublicacionPlazaVista } from '@/api'
 import { CONFIG } from '@/domain/config'
@@ -49,6 +50,7 @@ const texto = ref('')
 const precio = ref('')
 const aConvenir = ref(false)
 const fotos = ref<FotoGuardada[]>([])
+const urgente = ref(false)
 const intento = ref(false)
 
 function llenar(o: PublicacionPlazaVista) {
@@ -81,6 +83,8 @@ watch(seccion, () => {
   if (!categorias.value.some((c) => c.id === categoria.value)) categoria.value = ''
 })
 const esMercado = computed(() => seccion.value === 'mercado')
+// CU-109: solo al publicar una noticia nueva.
+const ofreceUrgente = computed(() => !editarId && seccion.value === 'noticia' && Boolean(perfil.value?.puedeMarcarUrgente))
 
 const datosEnvio = computed((): NuevaPublicacionPlaza => {
   const valor = Number(precio.value.replace(/\D/g, ''))
@@ -91,6 +95,7 @@ const datosEnvio = computed((): NuevaPublicacionPlaza => {
     texto: texto.value,
     precio: esMercado.value ? (aConvenir.value ? null : precio.value.trim() ? valor : undefined) : undefined,
     medios: fotos.value.map((f) => ({ tipo: 'imagen', ...f })),
+    urgente: ofreceUrgente.value && urgente.value ? true : undefined,
   }
 })
 const problema = computed(() => (perfil.value ? errorPublicacion(datosEnvio.value, perfil.value) : null))
@@ -114,7 +119,9 @@ async function enviar() {
   }
   const p = await accion.ejecutar(() => (editarId ? api.plaza.editar(editarId, datosEnvio.value) : api.plaza.publicar(datosEnvio.value)))
   if (!p) return
-  toasts.exito(p.estado === 'pendiente' ? 'Quedó en revisión. Te avisamos cuando salga' : editarId ? 'Cambios guardados' : 'Publicada')
+  if (p.urgente && p.alertaEnviada === false)
+    toasts.mostrar(`Publicada y fijada ${P.horasFijadaUrgente} horas, sin alerta: ya salieron las ${P.maxAlertasDiaMunicipio} alertas de hoy en ${p.municipio.nombre}`, 'info', 6000)
+  else toasts.exito(p.estado === 'pendiente' ? 'Quedó en revisión. Te avisamos cuando salga' : editarId ? 'Cambios guardados' : p.urgente ? `Publicada. La alerta llegó a todo ${p.municipio.nombre}` : 'Publicada')
   void router.replace({ name: 'plaza-publicacion', params: { id: p.id } })
 }
 </script>
@@ -194,6 +201,16 @@ async function enviar() {
         :calidad="P.calidadFoto"
         :ayuda="esMercado ? 'Al menos una foto de lo que vendes' : 'Opcional'"
       />
+
+      <div v-if="ofreceUrgente" class="flex flex-col gap-1 rounded-2xl bg-rose-50 px-3 py-2.5">
+        <label class="flex min-h-11 items-center gap-3 text-sm font-semibold text-rose-900">
+          <input v-model="urgente" type="checkbox" class="size-5 accent-rose-700" />
+          <TriangleAlert class="size-4 shrink-0" aria-hidden="true" />Urgente: alertar a todo el municipio
+        </label>
+        <p class="text-xs text-rose-900">
+          Queda fijada arriba {{ P.horasFijadaUrgente }} horas y avisa a todos los vecinos. Máximo {{ P.maxAlertasDiaMunicipio }} alertas al día por municipio: si ya salieron, se publica fijada pero sin alerta.
+        </p>
+      </div>
 
       <p v-if="vaARevision" class="flex gap-2 rounded-2xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
         <Clock class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
