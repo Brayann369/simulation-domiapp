@@ -3,11 +3,14 @@
 // Los nombres de personas son ficticios.
 import { TIEMPO } from '@/domain/config'
 import { venceMercado } from '@/domain/rules/plaza/estados'
-import type { AutorPlaza, Cliente, MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza, Usuario } from '@/domain/types'
+import type { AutorPlaza, Cliente, ComentarioPlaza, MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza, Usuario } from '@/domain/types'
 import type { DB } from '../db'
 
-/** 1: cuentas verificadas, moderador, administrador y publicaciones iniciales (Fase 1). */
-export const SEMILLA_PLAZA = 1
+/**
+ * 1: cuentas verificadas, moderador, administrador y publicaciones iniciales (Fase 1).
+ * 2: comentarios con respuestas y Me gusta de Andrés (Fase 2).
+ */
+export const SEMILLA_PLAZA = 2
 
 /** Cuentas demo de La Plaza. */
 export const PLAZA_MODERADOR = 'pl-moderador'
@@ -20,10 +23,10 @@ export const PLAZA_NEGOCIO = 'n-05'
 /** Publicación pendiente sembrada, para que la cola del moderador no arranque vacía. */
 export const PLAZA_PENDIENTE_SEED = 'pl-c-repuestos'
 
-export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'semillaPlaza'>
+export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'semillaPlaza'>
 
 export function coleccionesPlazaVacias(): ColeccionesPlaza {
-  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], semillaPlaza: 0 }
+  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], semillaPlaza: 0 }
 }
 
 interface CuentaPlaza {
@@ -72,8 +75,8 @@ interface DatosPublicacion {
   fijadaHoras?: number
   municipioId?: string
   estado?: 'pendiente'
+  /** Me gusta sembrados (el contador; los registros solo existen para las cuentas demo). */
   meGusta?: number
-  comentarios?: number
 }
 
 const PUBLICACIONES: DatosPublicacion[] = [
@@ -88,7 +91,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     fotos: ['farmacia'],
     fijadaHoras: 18,
     meGusta: 31,
-    comentarios: 2,
   },
   {
     id: 'pl-n-agua',
@@ -99,7 +101,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 3,
     fotos: ['agua'],
     meGusta: 18,
-    comentarios: 6,
   },
   {
     id: 'pl-n-via',
@@ -110,7 +111,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 26,
     fotos: ['via'],
     meGusta: 9,
-    comentarios: 3,
   },
   {
     id: 'pl-n-feria',
@@ -121,7 +121,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 48,
     fotos: ['feria'],
     meGusta: 44,
-    comentarios: 11,
   },
   // --- Comunidad ---
   {
@@ -133,7 +132,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 5,
     fotos: ['perro'],
     meGusta: 12,
-    comentarios: 4,
   },
   {
     id: 'pl-c-bingo',
@@ -143,7 +141,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     texto: 'Bingo bailable este domingo en el salón comunal de Villa del Río, a beneficio de la escuela. Desde las 2 p. m., con premios y venta de comida.',
     haceHoras: 20,
     meGusta: 7,
-    comentarios: 1,
   },
   {
     id: 'pl-c-notaria',
@@ -152,7 +149,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     categoria: 'preguntas',
     texto: '¿Alguien sabe a qué hora abre la notaría los sábados? Necesito autenticar unos papeles.',
     haceHoras: 2,
-    comentarios: 2,
   },
   {
     id: 'pl-c-ayuda',
@@ -163,7 +159,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 30,
     fotos: ['ropa'],
     meGusta: 25,
-    comentarios: 5,
   },
   {
     id: 'pl-c-promo',
@@ -196,7 +191,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 72,
     fotos: ['mochilas'],
     meGusta: 20,
-    comentarios: 3,
   },
   {
     id: 'pl-m-platano',
@@ -221,7 +215,6 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 140,
     fotos: ['bicicleta'],
     meGusta: 8,
-    comentarios: 2,
   },
   {
     id: 'pl-m-gallinas',
@@ -245,6 +238,52 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 1,
     estado: 'pendiente',
   },
+]
+
+interface DatosComentario {
+  id: string
+  publicacionId: string
+  autor: AutorPlaza
+  padreId?: string
+  texto: string
+  /** Minutos antes de "ahora". */
+  haceMin: number
+}
+
+const NEGOCIO: AutorPlaza = { tipo: 'negocio', id: PLAZA_NEGOCIO }
+
+/** Fase 2: conversaciones de ejemplo (una respuesta por hilo como máximo, un solo nivel). */
+const COMENTARIOS: DatosComentario[] = [
+  { id: 'plc-farmacia-1', publicacionId: 'pl-n-farmacia', autor: usuario('c-bot-4'), texto: '¿Hasta qué hora atienden hoy?', haceMin: 300 },
+  { id: 'plc-farmacia-2', publicacionId: 'pl-n-farmacia', autor: usuario(PLAZA_ALCALDIA), padreId: 'plc-farmacia-1', texto: 'Toda la noche, hasta las 8 de la mañana.', haceMin: 290 },
+  { id: 'plc-agua-1', publicacionId: 'pl-n-agua', autor: usuario('c-bot-6'), texto: '¿Eso incluye el barrio El Prado?', haceMin: 150 },
+  { id: 'plc-agua-2', publicacionId: 'pl-n-agua', autor: usuario(PLAZA_ALCALDIA), padreId: 'plc-agua-1', texto: 'Sí, El Prado y La Esperanza.', haceMin: 140 },
+  { id: 'plc-agua-3', publicacionId: 'pl-n-agua', autor: usuario('c-bot-7'), texto: 'Gracias por avisar con tiempo.', haceMin: 100 },
+  { id: 'plc-via-1', publicacionId: 'pl-n-via', autor: usuario('p-01'), texto: 'Ojo, compañeros: el desvío por la vía antigua está lleno de huecos.', haceMin: 1200 },
+  { id: 'plc-via-2', publicacionId: 'pl-n-via', autor: usuario('c-bot-8'), texto: '¿Cuánto dura el cierre?', haceMin: 900 },
+  { id: 'plc-via-3', publicacionId: 'pl-n-via', autor: usuario(PLAZA_TRANSITO), padreId: 'plc-via-2', texto: 'Hasta el viernes, de 7 a. m. a 5 p. m.', haceMin: 880 },
+  { id: 'plc-feria-1', publicacionId: 'pl-n-feria', autor: usuario('c-bot-2'), texto: 'Allá estaremos con la familia.', haceMin: 2000 },
+  { id: 'plc-perro-1', publicacionId: 'pl-c-perro', autor: usuario('c-verificado'), texto: 'Lo vi esta mañana cerca de la iglesia, iba hacia el parque.', haceMin: 200 },
+  { id: 'plc-perro-2', publicacionId: 'pl-c-perro', autor: usuario('c-bot-1'), padreId: 'plc-perro-1', texto: '¡Mil gracias! Ya voy para allá.', haceMin: 190 },
+  { id: 'plc-perro-3', publicacionId: 'pl-c-perro', autor: usuario('c-bot-7'), texto: 'Compartido. Ojalá aparezca pronto.', haceMin: 120 },
+  { id: 'plc-bingo-1', publicacionId: 'pl-c-bingo', autor: usuario('c-bot-5'), texto: '¿Cuánto vale el cartón?', haceMin: 800 },
+  { id: 'plc-bingo-2', publicacionId: 'pl-c-bingo', autor: usuario('c-bot-2'), padreId: 'plc-bingo-1', texto: '$5.000 el cartón, y hay rifa.', haceMin: 780 },
+  { id: 'plc-notaria-1', publicacionId: 'pl-c-notaria', autor: usuario('c-bot-6'), texto: 'Los sábados abre de 8 a 12.', haceMin: 60 },
+  { id: 'plc-ayuda-1', publicacionId: 'pl-c-ayuda', autor: usuario('c-bot-3'), texto: 'Yo puedo llevar ropa de niño el sábado.', haceMin: 1500 },
+  { id: 'plc-ayuda-2', publicacionId: 'pl-c-ayuda', autor: usuario('c-bot-8'), texto: '¿Dónde se recibe el mercado?', haceMin: 1000 },
+  { id: 'plc-ayuda-3', publicacionId: 'pl-c-ayuda', autor: usuario('c-bot-5'), padreId: 'plc-ayuda-2', texto: 'En el salón comunal, de 2 a 6 de la tarde.', haceMin: 980 },
+  { id: 'plc-promo-1', publicacionId: 'pl-c-promo', autor: usuario('c-bot-4'), texto: '¿Tienen almojábanas?', haceMin: 100 },
+  { id: 'plc-promo-2', publicacionId: 'pl-c-promo', autor: NEGOCIO, padreId: 'plc-promo-1', texto: 'Sí señor, salen calientes a las 4.', haceMin: 90 },
+  { id: 'plc-mochilas-1', publicacionId: 'pl-m-mochilas', autor: usuario('c-verificado'), texto: '¿Las hacen por encargo, con otros colores?', haceMin: 3000 },
+  { id: 'plc-mochilas-2', publicacionId: 'pl-m-mochilas', autor: usuario('c-bot-3'), padreId: 'plc-mochilas-1', texto: 'Claro, escríbame y le muestro los hilos.', haceMin: 2900 },
+  { id: 'plc-platano-1', publicacionId: 'pl-m-platano', autor: usuario('c-bot-1'), texto: '¿Lo traen hasta el pueblo?', haceMin: 1000 },
+  { id: 'plc-bici-1', publicacionId: 'pl-m-bici', autor: usuario('c-bot-8'), texto: '¿Todavía la tiene?', haceMin: 5000 },
+]
+
+/** Me gusta de las cuentas demo (los contadores sembrados ya los incluyen). */
+const ME_GUSTA_DEMO = [
+  { publicacionId: 'pl-c-perro', usuarioId: 'c-verificado' },
+  { publicacionId: 'pl-n-agua', usuarioId: 'c-verificado' },
 ]
 
 function medio(nombre: string, i: number, id: string): MedioPlaza {
@@ -316,7 +355,7 @@ export function sembrarPlaza(db: Partial<ColeccionesPlaza> & Pick<DB, 'usuarios'
       fijadaHasta: d.fijadaHoras ? ahora + d.fijadaHoras * TIEMPO.HORA : undefined,
       venceEn: publicada && d.seccion === 'mercado' ? venceMercado(en) : undefined,
       medios: (d.fotos ?? []).map((f, i) => medio(f, i, d.id)),
-      totalComentarios: d.comentarios ?? 0,
+      totalComentarios: 0,
       totalMeGusta: d.meGusta ?? 0,
       totalDenuncias: 0,
       creadaEn: en,
@@ -324,5 +363,32 @@ export function sembrarPlaza(db: Partial<ColeccionesPlaza> & Pick<DB, 'usuarios'
     }
     pubs.push(p)
   }
+
+  // Fase 2: comentarios y Me gusta.
+  const comentarios = db.plazaComentarios!
+  for (const c of COMENTARIOS) {
+    const pub = pubs.find((p) => p.id === c.publicacionId)
+    if (!pub || pub.estado !== 'publicada' || comentarios.some((x) => x.id === c.id) || !existe(c.autor)) continue
+    if (c.padreId && !comentarios.some((x) => x.id === c.padreId)) continue
+    const nuevo: ComentarioPlaza = {
+      id: c.id,
+      publicacionId: c.publicacionId,
+      autor: c.autor,
+      padreId: c.padreId,
+      texto: c.texto,
+      estado: 'visible',
+      totalDenuncias: 0,
+      creadoEn: Math.max(ahora - c.haceMin * TIEMPO.MIN, (pub.publicadaEn ?? pub.creadaEn) + TIEMPO.MIN),
+    }
+    comentarios.push(nuevo)
+  }
+  const meGusta = db.plazaMeGusta!
+  for (const m of ME_GUSTA_DEMO) {
+    if (!usuarios.some((u) => u.id === m.usuarioId) || !pubs.some((p) => p.id === m.publicacionId)) continue
+    if (!meGusta.some((x) => x.publicacionId === m.publicacionId && x.usuarioId === m.usuarioId)) meGusta.push({ ...m, creadoEn: ahora - 30 * TIEMPO.MIN })
+  }
+  // El contador de comentarios es siempre el de los visibles (antes de la Fase 2 era un número sembrado).
+  for (const p of pubs) p.totalComentarios = comentarios.filter((c) => c.publicacionId === p.id && c.estado === 'visible').length
+
   db.semillaPlaza = SEMILLA_PLAZA
 }

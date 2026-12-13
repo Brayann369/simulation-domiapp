@@ -7,7 +7,8 @@ import { leer } from '../../db'
 import { ahora } from '../../clock'
 import { copia, escribir } from '../util'
 import { aprobarPublicacion, pendientesDe, rechazarPublicacion } from './moderacion'
-import { vista } from './nucleo'
+import { autorUsuario, vista } from './nucleo'
+import { comentarComo } from './interaccion'
 
 export interface ModeradorPlaza {
   id: string
@@ -39,4 +40,28 @@ export const plazaAdmin = {
   rechazar(publicacionId: string, motivo: string, moderadorId: string) {
     escribir((db) => rechazarPublicacion(db, publicacionId, motivo, moderadorId, ahora()))
   },
+
+  /** Fase 2: publicadas, la más reciente primero (para "Un vecino comenta"). */
+  publicadas(): { id: string; texto: string; autorId?: string }[] {
+    return leer()
+      .plazaPublicaciones.filter((p) => p.estado === 'publicada')
+      .sort((a, b) => (b.publicadaEn ?? 0) - (a.publicadaEn ?? 0))
+      .map((p) => ({ id: p.id, texto: p.titulo ?? p.texto, autorId: p.autor.tipo === 'usuario' ? p.autor.id : undefined }))
+  },
+
+  /** Fase 2 (CU-98, CU-114): un vecino bot comenta; si es la de una cuenta demo, le llega el aviso. */
+  vecinoComenta(publicacionId: string): string {
+    return escribir((db) => {
+      const pub = db.plazaPublicaciones.find((p) => p.id === publicacionId)
+      const autorId = pub?.autor.tipo === 'usuario' ? pub.autor.id : undefined
+      const vecinos = VECINOS.filter((id) => id !== autorId && db.usuarios.some((u) => u.id === id))
+      const vecino = vecinos[Math.floor(Math.random() * vecinos.length)]!
+      const texto = COMENTARIOS_VECINO[Math.floor(Math.random() * COMENTARIOS_VECINO.length)]!
+      comentarComo(db, autorUsuario(vecino), publicacionId, texto, undefined, ahora())
+      return db.usuarios.find((u) => u.id === vecino)?.nombre ?? vecino
+    })
+  },
 }
+
+const VECINOS = ['c-bot-1', 'c-bot-2', 'c-bot-3', 'c-bot-4', 'c-bot-5', 'c-bot-6', 'c-bot-7', 'c-bot-8']
+const COMENTARIOS_VECINO = ['Gracias por avisar.', '¿Dónde queda exactamente?', 'Compartido con mi familia.', 'Qué buena noticia para el pueblo.', '¿Todavía está disponible?']

@@ -11,7 +11,7 @@ import type { MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza } from '@/
 import { leer, nuevoId, type DB } from '../../db'
 import { ahora } from '../../clock'
 import { anotar, copia, escribir, red, usuarioDeSesion } from '../util'
-import { autorUsuario, esAutor, miradaDe, perfilLectura, perfilOCrear, publicacionObligatoria, vista } from './nucleo'
+import { autorUsuario, esAutor, miradaDe, perfilLectura, perfilOCrear, publicacionObligatoria, publicacionVisible, vista } from './nucleo'
 
 const NOMBRE_SECCION: Record<SeccionPlaza, string> = { noticia: 'Noticias', comunidad: 'Comunidad', mercado: 'Mercado' }
 
@@ -111,12 +111,9 @@ export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerf
     await red('lectura')
     const db = leer()
     const u = usuarioDeSesion(db)
-    const p = publicacionObligatoria(db, publicacionId)
     const mirada = miradaDe(db, u.id)
     // Lo que no está publicado solo lo ven su autor y los moderadores.
-    if (p.estado !== 'publicada' && !esAutor(p, u.id) && !mirada.moderador)
-      throw new ApiError('no_encontrado', 'Esta publicación no está disponible')
-    return copia(vista(db, p, mirada, ahora()))
+    return copia(vista(db, publicacionVisible(db, publicacionId, mirada), mirada, ahora()))
   },
 
   async miPerfil() {

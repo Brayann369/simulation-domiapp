@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // V10 (P13, CU-90): detalle de una publicación. Fotos en carrusel, texto, precio en el Mercado y
-// contadores. El autor ve el estado con su motivo, Editar y Eliminar (CU-95). Comentarios, Me gusta,
-// Compartir y Denunciar llegan en las fases 2 y 3; Escribir al vendedor y Pedir que me lo traigan, en la 5.
+// contadores. El autor ve el estado con su motivo, Editar y Eliminar (CU-95). Fase 2: Me gusta (CU-99),
+// Compartir (CU-100) y comentarios (CU-98). Denunciar llega en la fase 3; Escribir al vendedor y Pedir
+// que me lo traigan, en la 5.
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FileX, Heart, MapPin, MessageCircle, PenLine, Pin, Tag, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { FileX, Heart, MapPin, MessageCircle, PenLine, Pin, Share2, Tag, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { api } from '@/api'
 import UiTopBar from '@/design/UiTopBar.vue'
 import UiBadge from '@/design/UiBadge.vue'
@@ -17,6 +18,10 @@ import { useDatos } from '@/composables/useDatos'
 import { useAccion } from '@/composables/useAccion'
 import { useAhora } from '@/composables/useAhora'
 import { fechaHora } from '@/domain/formato'
+import { recortar } from '@/domain/rules/plaza/comentarios'
+import { compartir } from '@/platform/compartir'
+import { useToasts } from '@/stores/toasts'
+import ComentariosPlaza from './ComentariosPlaza.vue'
 import AutorPlaza from './AutorPlaza.vue'
 import { ESTADO_PLAZA, NOMBRE_SECCION, textoPrecio } from './textos'
 
@@ -28,6 +33,27 @@ const id = String(route.params.id)
 const { datos: p, cargando, error } = useDatos(() => api.plaza.detalle(id))
 const fotos = computed(() => (p.value?.medios ?? []).map((m, i) => ({ src: m.ref, alt: `Foto ${i + 1}` })))
 const precio = computed(() => textoPrecio(p.value?.precio))
+
+const toasts = useToasts()
+
+// CU-99: el contador cambia de una vez con la respuesta; el resto llega con el refresco.
+const meGusta = useAccion()
+async function alternarMeGusta() {
+  const r = await meGusta.ejecutar(() => api.plaza.alternarMeGusta(id), { toastError: true })
+  if (r && p.value) p.value = { ...p.value, meGusta: r.meGusta, totalMeGusta: r.total }
+}
+
+// CU-100: Web Share o, si no hay, copiar el enlace a la página pública.
+const compartiendo = useAccion()
+async function compartirPublicacion() {
+  const actual = p.value
+  if (!actual) return
+  const url = await compartiendo.ejecutar(() => api.plaza.enlaceCompartir(id), { toastError: true })
+  if (!url) return
+  const r = await compartir(`${recortar(actual.titulo ?? actual.texto, 90)}\nEn La Plaza de ${actual.municipio.nombre}: ${url}`, 'La Plaza')
+  if (r === 'copiado') toasts.exito('Enlace copiado. Pégalo en WhatsApp o donde quieras')
+  else if (r === 'fallo') toasts.error('No pudimos compartir. Inténtalo de nuevo')
+}
 
 const hojaEliminar = ref(false)
 const accion = useAccion()
@@ -74,9 +100,30 @@ async function eliminar() {
         <span v-if="p.editadaEn">Editada {{ fechaHora(p.editadaEn) }}</span>
       </p>
 
-      <div class="flex items-center gap-5 border-t border-stone-200 pt-3 text-sm text-stone-600">
-        <span class="flex items-center gap-1.5"><Heart class="size-5" aria-hidden="true" />{{ p.totalMeGusta }} Me gusta</span>
-        <span class="flex items-center gap-1.5"><MessageCircle class="size-5" aria-hidden="true" />{{ p.totalComentarios }} comentarios</span>
+      <div class="flex items-center gap-1 border-t border-stone-200 pt-2 text-sm text-stone-600">
+        <button
+          v-if="p.puede.comentar"
+          type="button"
+          class="flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold"
+          :class="p.meGusta ? 'text-rose-600' : 'text-stone-700'"
+          :aria-pressed="p.meGusta"
+          :aria-label="`Me gusta (${p.totalMeGusta})`"
+          :disabled="meGusta.cargando.value"
+          @click="alternarMeGusta"
+        >
+          <Heart class="size-5" :fill="p.meGusta ? 'currentColor' : 'none'" aria-hidden="true" />{{ p.totalMeGusta }}
+        </button>
+        <span v-else class="flex min-h-11 items-center gap-1.5 px-3"><Heart class="size-5" aria-hidden="true" />{{ p.totalMeGusta }} Me gusta</span>
+        <span class="flex min-h-11 items-center gap-1.5 px-3"><MessageCircle class="size-5" aria-hidden="true" />{{ p.totalComentarios }}<span class="sr-only">comentarios</span></span>
+        <button
+          v-if="p.puede.compartir"
+          type="button"
+          class="ml-auto flex min-h-11 items-center gap-1.5 rounded-full px-3 font-semibold text-stone-700"
+          :disabled="compartiendo.cargando.value"
+          @click="compartirPublicacion"
+        >
+          <Share2 class="size-5" aria-hidden="true" />Compartir
+        </button>
       </div>
 
       <div v-if="p.puede.editar || p.puede.eliminar" class="flex flex-col gap-2">
@@ -87,6 +134,8 @@ async function eliminar() {
           <Trash2 class="size-5" aria-hidden="true" />Eliminar
         </UiButton>
       </div>
+
+      <ComentariosPlaza v-if="p.estado === 'publicada' || p.totalComentarios" :publicacion-id="p.id" :puede-comentar="p.puede.comentar" :total="p.totalComentarios" :ahora="ahora" />
     </template>
   </main>
 

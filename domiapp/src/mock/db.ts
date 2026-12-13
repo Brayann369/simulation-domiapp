@@ -4,6 +4,8 @@
 import type { CasoAtencion, CategoriaQueja, Notificacion, PreferenciasNotificacion } from '@/api/contratos'
 import type {
   AccionModeracionPlaza,
+  ComentarioPlaza,
+  MeGustaPlaza,
   AcuerdoTrabajo,
   AlertaTrabajo,
   ChatTrabajo,
@@ -229,6 +231,9 @@ export interface DB {
   plazaPublicaciones: PublicacionPlaza[]
   /** Bitácora de moderación (aprobar, rechazar…). */
   plazaAcciones: AccionModeracionPlaza[]
+  /** Fase 2: comentarios (nunca se borran) y Me gusta. */
+  plazaComentarios: ComentarioPlaza[]
+  plazaMeGusta: MeGustaPlaza[]
   /** Versión de los datos sembrados de La Plaza (mock/seed/plaza.ts). */
   semillaPlaza: number
 }

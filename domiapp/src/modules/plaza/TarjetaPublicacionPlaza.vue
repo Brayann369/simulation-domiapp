@@ -34,7 +34,7 @@ const precio = computed(() => textoPrecio(props.p.precio))
     </div>
     <p v-if="mostrarEstado && p.motivoEstado" class="text-sm text-peligro">Motivo: {{ p.motivoEstado }}</p>
     <div class="flex items-center gap-4 text-xs text-stone-500">
-      <span class="flex items-center gap-1"><Heart class="size-4" aria-hidden="true" />{{ p.totalMeGusta }}<span class="sr-only"> Me gusta</span></span>
+      <span class="flex items-center gap-1"><Heart class="size-4" :class="p.meGusta && 'text-rose-600'" :fill="p.meGusta ? 'currentColor' : 'none'" aria-hidden="true" />{{ p.totalMeGusta }}<span class="sr-only"> Me gusta</span></span>
       <span class="flex items-center gap-1"><MessageCircle class="size-4" aria-hidden="true" />{{ p.totalComentarios }}<span class="sr-only"> comentarios</span></span>
       <span class="ml-auto truncate">{{ p.categoria.nombre }}</span>
     </div>

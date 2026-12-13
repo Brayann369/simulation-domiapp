@@ -74,6 +74,8 @@ const routes: RouteRecordRaw[] = [
 
   // V10: La Plaza (P13). Sin rol: la usan clientes, domiciliarios y conductores de carga.
   // La página pública para compartir irá en /pl/:id (Fase 2).
+  // V10, Fase 2 (CU-100): página pública de una publicación, sin sesión.
+  { path: '/pl/:id', name: 'plaza-publica', component: () => import('@/modules/plaza/PaginaPublicaPlazaView.vue'), meta: { publica: true } },
   { path: '/plaza/publicacion/:id', name: 'plaza-publicacion', component: () => import('@/modules/plaza/PublicacionPlazaView.vue') },
   { path: '/plaza/publicar', name: 'plaza-publicar', component: () => import('@/modules/plaza/PublicarPlazaView.vue') },
   { path: '/plaza/mias', name: 'plaza-mias', component: () => import('@/modules/plaza/MisPublicacionesPlazaView.vue') },

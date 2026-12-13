@@ -358,14 +358,27 @@ Fase 1, publicaciones y feed:
 | `detalle` | `GET /plaza/publicaciones/:id` | — | `PublicacionPlazaDetalle`. `motivoEstado` solo viene para el autor y los moderadores | `no_encontrado` (no existe, o no está publicada y quien mira no es el autor ni moderador) |
 | `miPerfil` | `GET /plaza/perfil` | — | `MiPerfilPlaza`: nivel, verificación, rol, `secciones` donde puede publicar (RN-68), `sinRevision` (RN-69) y cuántas aprobadas faltan | — |
 | `misPublicaciones` | `GET /plaza/mis-publicaciones` | — | `PublicacionPlazaVista[]` en cualquier estado, la más reciente primero | — |
-| `publicar` | `POST /plaza/publicaciones` | `NuevaPublicacionPlaza` (sección, categoría, texto de 10 a 2.000, hasta 5 medios como ids de archivo; en el Mercado, título de 3 a 80, precio o `null` = a convenir y al menos una foto). El municipio es el de la cuenta; solo el administrador puede enviar `municipioId` | `PublicacionPlazaVista` en `pendiente` (cuenta nueva) o `publicada` (confiable, verificada o moderador) | `datos_invalidos` (categoría de otra sección, "Promociones" sin ser negocio verificado, largos, fotos), `no_permitido` (Noticias sin ser administrador, entidad o reportero), `texto_no_permitido` (desde la fase 3) |
+| `publicar` | `POST /plaza/publicaciones` | `NuevaPublicacionPlaza` (sección, categoría, texto de 10 a 3.000, hasta 5 medios como ids de archivo; en el Mercado, título de 3 a 80, precio o `null` = a convenir y al menos una foto). El municipio es el de la cuenta; solo el administrador puede enviar `municipioId` | `PublicacionPlazaVista` en `pendiente` (cuenta nueva) o `publicada` (confiable, verificada o moderador) | `datos_invalidos` (categoría de otra sección, "Promociones" sin ser negocio verificado, largos, fotos), `no_permitido` (Noticias sin ser administrador, entidad o reportero), `texto_no_permitido` (desde la fase 3) |
 | `editar` | `PATCH /plaza/publicaciones/:id` | `CambiosPublicacionPlaza` (texto, título, precio, categoría, medios) | `PublicacionPlazaVista`. Una cuenta nueva que edita una `publicada` la devuelve a `pendiente` (RN-71) | `no_permitido` (no es el autor), `transicion_invalida` (solo se edita en `pendiente` o `publicada`), `datos_invalidos` |
 | `eliminar` | `DELETE /plaza/publicaciones/:id` | — | — Pasa a `eliminada`; el contenido se conserva para auditoría (RN-87) | `no_permitido`, `transicion_invalida` (ya eliminada) |
 | `pendientes` | `GET /plaza/moderacion/pendientes?municipio=` | — | `PublicacionPlazaVista[]`, la más antigua primero (CU-105) | `no_permitido` (sin rol de moderador o administrador) |
 | `aprobar` | `POST /plaza/moderacion/:id/aprobar` | — | — Pasa a `publicada`, suma una aprobada al autor (a la tercera pasa a `confiable`) y le avisa | `no_permitido`, `transicion_invalida` |
 | `rechazar` | `POST /plaza/moderacion/:id/rechazar` | `{ motivo }` (obligatorio) | — Pasa a `rechazada` y el autor recibe el motivo | `no_permitido`, `transicion_invalida`, `datos_invalidos` (sin motivo) |
 
-Cada aprobación o rechazo queda en el registro de acciones de moderación con quién lo hizo. Las fotos se suben antes con `POST /archivos` (un `tipo` nuevo para La Plaza) y la publicación solo lleva los ids, con la miniatura de 400 px aparte (ver "Archivos").
+Cada aprobación o rechazo queda en el registro de acciones de moderación con quién lo hizo.
+
+Fase 2, interacción. `PublicacionPlazaVista` suma `meGusta` (si quien mira ya dio Me gusta) y `puede.comentar` / `puede.compartir` (solo en `publicada`):
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `comentarios` | `GET /plaza/publicaciones/:id/comentarios` | — | `ComentarioPlazaVista[]`: hilos del más antiguo al más nuevo, cada uno con sus `respuestas` (un solo nivel). Un comentario eliminado con respuestas visibles sale como `estado: 'eliminado'`, sin autor ni texto | `no_encontrado` (igual que `detalle`) |
+| `comentar` | `POST /plaza/publicaciones/:id/comentarios` | `{ texto (1 a 1.000), padreId? }` | `ComentarioPlazaVista`. Si `padreId` es una respuesta, cuelga del mismo hilo (RN-79). Avisa "respondió tu comentario" a quien escribió el comentario respondido y "comentó tu publicación" al autor; nunca a quien escribe, una vez por persona | `datos_invalidos` (vacío o largo), `no_permitido` (la publicación no está `publicada`), `no_encontrado` (publicación invisible, o el comentario respondido no existe, es de otra publicación o ya no está visible) |
+| `eliminarComentario` | `DELETE /plaza/comentarios/:id` | — | — Pasa a `eliminado`; el texto se conserva (RN-87) y baja el contador | `no_permitido` (no es el autor), `no_encontrado` |
+| `alternarMeGusta` | `POST /plaza/publicaciones/:id/me-gusta` | — | `{ meGusta, total }`. Uno por persona (RN-78); no avisa a nadie | `no_permitido` (no está `publicada`), `no_encontrado` |
+| `enlaceCompartir` | `POST /plaza/publicaciones/:id/compartir` | — | `string`: `https://domiapp.co/pl/:id` (en el simulador, el mismo origen). Cuenta la vez para las métricas | `no_permitido` (no está `publicada`), `no_encontrado` |
+| `vistaPublica` | `GET /publico/plaza/:id` (sin token) | — | `PublicacionPlazaPublica \| null`: solo si está `publicada`; sin nada de quien mira (ni `propia`, ni `motivoEstado`, ni comentarios) | — |
+
+La página pública también debe servir etiquetas Open Graph (título, primera foto y municipio) para que WhatsApp muestre la vista previa del enlace. Las fotos de una publicación pública necesitan una URL que se pueda ver sin sesión. Las fotos se suben antes con `POST /archivos` (un `tipo` nuevo para La Plaza) y la publicación solo lleva los ids, con la miniatura de 400 px aparte (ver "Archivos").
 
 ## `tiempoReal` y `reloj`
 

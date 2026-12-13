@@ -1021,9 +1021,33 @@ export interface PublicacionPlaza {
   totalComentarios: number
   totalMeGusta: number
   totalDenuncias: number
+  /** Veces que se pidió el enlace para compartir (CU-100), para las métricas. */
+  totalCompartidos?: number
   creadaEn: Instante
   publicadaEn?: Instante
   editadaEn?: Instante
+}
+
+export type EstadoComentarioPlaza = 'visible' | 'oculto' | 'eliminado'
+
+/** CU-98. Respuestas de un solo nivel (RN-79): `padreId` siempre apunta a un comentario sin padre. */
+export interface ComentarioPlaza {
+  id: Id
+  publicacionId: Id
+  autor: AutorPlaza
+  padreId?: Id
+  texto: string
+  estado: EstadoComentarioPlaza
+  totalDenuncias: number
+  creadoEn: Instante
+  eliminadoEn?: Instante
+}
+
+/** CU-99. Uno por usuario y publicación (RN-78). */
+export interface MeGustaPlaza {
+  publicacionId: Id
+  usuarioId: Id
+  creadoEn: Instante
 }
 
 /** Lo que queda en la bitácora de moderación de La Plaza. */

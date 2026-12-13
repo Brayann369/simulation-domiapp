@@ -63,6 +63,7 @@ npm run e2e:ui      # Playwright con su interfaz, para depurar
 - `dos-telefonos.spec.ts`: dos pestañas del mismo navegador (cliente y domiciliario). Reinicia los datos, activa *Nadie acepta*, el cliente pide un paquete y Carlos lo acepta, llega, valida un código errado y los dos códigos, y lo finaliza.
 - `trabajos-dos-telefonos.spec.ts`: dos pestañas (Laura y Ramiro). Laura publica que busca albañil, Ramiro toca "Me interesa", Laura lo contrata, él acepta, marcan el trabajo terminado y se califican.
 - `plaza-dos-telefonos.spec.ts`: dos pestañas (Laura y Andrés). Laura, cuenta nueva, publica en Comunidad y queda en revisión; Andrés no la ve hasta que se aprueba en `/sim`, y le aparece sin recargar. Andrés, Confiable, publica en el Mercado con dos fotos y sale de inmediato.
+- `plaza-interaccion.spec.ts`: dos pestañas (Andrés y Laura) y una sin sesión. Laura comenta la pregunta de Andrés y a él le aparece sin recargar; Andrés responde y a Laura le llega el aviso; Me gusta, Compartir (copia el enlace) y la página pública `/pl/:id`, que no muestra lo que está en revisión.
 - `sin-scroll-horizontal.spec.ts`: ninguna pantalla principal de los dos roles tiene scroll horizontal a 360 px, y ninguna etiqueta de la barra de pestañas se sale de su casilla.
 
 Todas fallan si aparece un error en la consola. Las teselas del mapa se sirven vacías para no depender de la red.

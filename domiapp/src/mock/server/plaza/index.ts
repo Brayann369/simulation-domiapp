@@ -3,8 +3,10 @@
 import type { PlazaApi } from '@/api/contratos'
 import { plazaPublicacionesMock } from './publicaciones'
 import { plazaModeracionMock } from './moderacion'
+import { plazaInteraccionMock } from './interaccion'
 
 export const plazaMock: PlazaApi = {
   ...plazaPublicacionesMock,
   ...plazaModeracionMock,
+  ...plazaInteraccionMock,
 }

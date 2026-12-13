@@ -52,6 +52,9 @@ El evento `cambio` se divide en eventos por recurso. La implementación HTTP de 
 | `acuerdo:actualizado` | `acuerdo: VistaAcuerdo` | contratante y trabajador | contratación propuesta, aceptada o rechazada, terminado, calificaciones (CU-82, CU-84) |
 | `plaza-publicacion:nueva` | `publicacion: PublicacionPlazaVista` | quien tiene abierto el feed de ese municipio y sección (canal `plaza:{municipioId}:{seccion}`) | La Plaza (V10, CU-89): la publicación aprobada o publicada de inmediato aparece sin recargar |
 | `plaza-publicacion:actualizada` | `publicacion: PublicacionPlazaVista` | el autor y quien la tiene abierta | aprobada, rechazada con motivo, editada, eliminada (CU-95, CU-105); si deja de estar publicada sale del feed |
+| `plaza-comentario:nuevo` | `publicacionId`, `comentario: ComentarioPlazaVista` | quien tiene abierta la publicación (canal `plaza-publicacion:{id}`) | CU-98: el comentario o la respuesta aparece sin recargar. El aviso al autor va por `notificacion:nueva` |
+| `plaza-comentario:eliminado` | `publicacionId`, `comentarioId` | quien tiene abierta la publicación | quitarlo o dejar "Este comentario fue eliminado" |
+| `plaza-megusta:actualizado` | `publicacionId`, `total` | quien tiene abierto el feed o la publicación | CU-99: el contador sin recargar (el Me gusta no notifica) |
 | `plaza-perfil:actualizado` | `perfil: MiPerfilPlaza` | el autor | pasa a Confiable al llegar a 3 aprobadas (RN-69) |
 | `perfil-trabajador:actualizado` | `perfil: MiPerfilTrabajador` | el trabajador | verificación aprobada, "Disponible hoy" apagado, oficio unido o rechazado, oculto por reportes (CU-72 a CU-74, CU-87) |
 
@@ -61,7 +64,7 @@ El evento `cambio` se divide en eventos por recurso. La implementación HTTP de 
 | --- | --- | --- | --- |
 | `ubicacion` | `punto`, `precision`, `rumbo?`, `en` | prestador en turno o activo | cada 5–10 s en servicio, cada 30 s esperando; en segundo plano lo manda el servicio de ubicación nativo |
 | `presencia` | — | cualquier usuario con sesión | hoy `mock/presencia.ts` (latido de 5 s que impide que los bots actúen por un usuario real); en producción basta con la conexión abierta |
-| `suscribir` / `desuscribir` | `canal` (`servicio:{id}`, `mapa:{municipioId}`, `plaza:{municipioId}:{seccion}`) | la pantalla que lo necesita | para no mandar ubicaciones a quien no está mirando |
+| `suscribir` / `desuscribir` | `canal` (`servicio:{id}`, `mapa:{municipioId}`, `plaza:{municipioId}:{seccion}`, `plaza-publicacion:{id}`) | la pantalla que lo necesita | para no mandar ubicaciones a quien no está mirando |
 | `pong` | — | todos | latido |
 
 Todo lo que cambia datos (aceptar, validar código, enviar mensaje…) sigue yendo por REST (`contratos-api.md`): el WebSocket solo avisa.

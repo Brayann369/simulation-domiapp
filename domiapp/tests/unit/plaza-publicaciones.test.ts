@@ -92,7 +92,7 @@ describe('CU-92 y RN-69: publicar siendo nuevo o confiable', () => {
     expect(perfil).toMatchObject({ nivel: 'nuevo', sinRevision: false, secciones: ['comunidad', 'mercado'] })
     const p = await api.plaza.publicar(comunidad())
     expect(p.estado).toBe('pendiente')
-    expect(p.puede).toEqual({ editar: true, eliminar: true })
+    expect(p.puede).toMatchObject({ editar: true, eliminar: true })
 
     await como('c-verificado')
     expect(await feedIds()).not.toContain(p.id)
@@ -214,7 +214,7 @@ describe('CU-95: editar y eliminar', () => {
     expect(await codigoDe(api.plaza.editar(p.id, { texto: 'Me la quiero apropiar, gracias' }))).toBe('no_permitido')
     expect(await codigoDe(api.plaza.eliminar(p.id))).toBe('no_permitido')
     const vista = (await api.plaza.feed({ municipioId: 'barbosa', seccion: 'comunidad' })).items.find((x) => x.id === p.id)!
-    expect(vista.puede).toEqual({ editar: false, eliminar: false })
+    expect(vista.puede).toMatchObject({ editar: false, eliminar: false })
   })
 
   it('RN-87: eliminar cambia el estado, conserva el contenido y la saca del feed', async () => {

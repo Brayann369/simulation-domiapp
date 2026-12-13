@@ -1279,7 +1279,7 @@ export type ObjetivoReporte = ReporteTrabajos['objetivo']
 
 // ---------- V10: La Plaza (P13: CU-89 a CU-114) ----------
 // Fase 1: feed, detalle, publicar, editar, eliminar, mis publicaciones, mi perfil, y aprobar y
-// rechazar. Las reglas están en `domain/rules/plaza/`; los números, en `CONFIG.plaza`.
+// rechazar. Fase 2: comentarios, Me gusta, compartir y la página pública. Las reglas están en `domain/rules/plaza/`; los números, en `CONFIG.plaza`.
 
 /** Autor ya resuelto para la pantalla (RN-84: nunca anónimo). */
 export interface AutorPlazaVista {
@@ -1318,11 +1318,47 @@ export interface PublicacionPlazaVista {
   venceEn?: number
   /** La publicó quien mira. */
   propia: boolean
-  puede: { editar: boolean; eliminar: boolean }
+  /** Quien mira ya le dio Me gusta (RN-78). */
+  meGusta: boolean
+  puede: { editar: boolean; eliminar: boolean; comentar: boolean; compartir: boolean }
 }
 
-/** CU-90. La Fase 2 le suma comentarios y Me gusta. */
+/** CU-90. Los comentarios se piden aparte (`comentarios`). */
 export type PublicacionPlazaDetalle = PublicacionPlazaVista
+
+/** CU-98. Un comentario raíz trae sus respuestas (un solo nivel, RN-79). */
+export interface ComentarioPlazaVista {
+  id: string
+  padreId?: string
+  /** `eliminado`: solo queda el lugar porque tiene respuestas; no trae autor ni texto. */
+  estado: 'visible' | 'eliminado'
+  autor?: AutorPlazaVista
+  texto: string
+  creadoEn: number
+  /** Lo escribió quien mira. */
+  propio: boolean
+  /** La escribió el autor de la publicación (etiqueta "Autor"). */
+  delAutor: boolean
+  puede: { responder: boolean; eliminar: boolean }
+  respuestas: ComentarioPlazaVista[]
+}
+
+/** Página pública `/pl/:id` (CU-100): sin sesión y sin nada de quien mira. */
+export interface PublicacionPlazaPublica {
+  id: string
+  seccion: SeccionPlaza
+  categoria: { id: string; nombre: string }
+  municipio: { id: string; nombre: string }
+  autor: AutorPlazaVista
+  titulo?: string
+  texto: string
+  precio?: number | null
+  urgente: boolean
+  medios: MedioPlaza[]
+  totalComentarios: number
+  totalMeGusta: number
+  publicadaEn: number
+}
 
 export type NuevoMedioPlaza = Omit<MedioPlaza, 'id' | 'orden'>
 
@@ -1382,6 +1418,20 @@ export interface PlazaApi {
   editar(publicacionId: string, cambios: CambiosPublicacionPlaza): Promise<PublicacionPlazaVista>
   /** CU-95: pasa a eliminada; el contenido se conserva (RN-87). */
   eliminar(publicacionId: string): Promise<void>
+
+  // --- Interacción (Fase 2) ---
+  /** CU-90: hilos de la publicación, del más antiguo al más nuevo. */
+  comentarios(publicacionId: string): Promise<ComentarioPlazaVista[]>
+  /** CU-98: responder a una respuesta cuelga del mismo hilo. Avisa al autor de la publicación y al del comentario. */
+  comentar(publicacionId: string, texto: string, padreId?: string): Promise<ComentarioPlazaVista>
+  /** CU-98: solo el autor; pasa a eliminado (RN-87). */
+  eliminarComentario(comentarioId: string): Promise<void>
+  /** CU-99, RN-78: no avisa a nadie. */
+  alternarMeGusta(publicacionId: string): Promise<{ meGusta: boolean; total: number }>
+  /** CU-100: enlace a la página pública. */
+  enlaceCompartir(publicacionId: string): Promise<string>
+  /** Página pública `/pl/:id`, sin sesión: null si no existe o no está publicada. */
+  vistaPublica(publicacionId: string): Promise<PublicacionPlazaPublica | null>
 
   // --- Moderación (moderador y administrador) ---
   /** CU-105 */

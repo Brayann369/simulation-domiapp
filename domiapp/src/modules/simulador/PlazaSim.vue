@@ -24,6 +24,19 @@ const pendientes = computed(() => (version.value, plazaAdmin.pendientes()))
 const publicadas = computed(() => (version.value, leer().plazaPublicaciones.filter((p) => p.estado === 'publicada').length))
 const motivo = ref<Record<string, string>>({})
 
+// --- Fase 2 ---
+const publicadasLista = computed(() => (version.value, plazaAdmin.publicadas()))
+const paraComentar = ref('')
+function vecinoComenta() {
+  const id = paraComentar.value || publicadasLista.value[0]?.id
+  if (!id) return
+  try {
+    toasts.mostrar(`${plazaAdmin.vecinoComenta(id)} comentó`)
+  } catch (e) {
+    toasts.mostrar(mensajeDe(e), 'error')
+  }
+}
+
 function intentar(accion: () => void, exito: string) {
   try {
     accion()
@@ -77,5 +90,13 @@ function rechazar(id: string) {
         <UiButton tamano="sm" variante="peligro" :disabled="!motivo[p.id]?.trim()" @click="rechazar(p.id)">Rechazar</UiButton>
       </div>
     </article>
+
+    <h3 class="mt-4 text-sm font-semibold">Un vecino comenta · CU-98</h3>
+    <p class="mt-1 text-xs text-stone-500">Un vecino bot comenta la publicación elegida. Si es de la cuenta con la que entraste, te llega el aviso.</p>
+    <select v-model="paraComentar" aria-label="Publicación para comentar" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
+      <option value="">La más reciente</option>
+      <option v-for="p in publicadasLista" :key="p.id" :value="p.id">{{ p.texto.slice(0, 60) }}</option>
+    </select>
+    <UiButton class="mt-2" tamano="sm" variante="secundario" @click="vecinoComenta">Comentar como vecino</UiButton>
   </section>
 </template>

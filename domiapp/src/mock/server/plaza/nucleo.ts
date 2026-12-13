@@ -2,6 +2,7 @@
 // los bots). Las vistas ya traen resuelto lo que la pantalla necesita (P13, sección 10).
 import type { AutorPlazaVista, PublicacionPlazaVista } from '@/api/contratos'
 import { ApiError } from '@/api/errores'
+import { admiteInteraccion } from '@/domain/rules/plaza/comentarios'
 import { puedeTransicionar } from '@/domain/rules/plaza/estados'
 import { fijadaVigente } from '@/domain/rules/plaza/feed'
 import { esModerador, perfilInicial } from '@/domain/rules/plaza/niveles'
@@ -88,11 +89,26 @@ export function vista(db: DB, p: PublicacionPlaza, m: Mirada, t: number): Public
     editadaEn: p.editadaEn,
     venceEn: p.venceEn,
     propia,
+    meGusta: Boolean(m.usuarioId) && db.plazaMeGusta.some((g) => g.publicacionId === p.id && g.usuarioId === m.usuarioId),
     puede: {
       editar: propia && puedeTransicionar(p, 'editar', 'autor'),
       eliminar: propia && puedeTransicionar(p, 'eliminar', 'autor'),
+      comentar: Boolean(m.usuarioId) && admiteInteraccion(p),
+      compartir: admiteInteraccion(p),
     },
   }
+}
+
+/** CU-90: quién puede abrir una publicación (y sus comentarios). */
+export function puedeVer(p: PublicacionPlaza, m: Mirada): boolean {
+  return p.estado === 'publicada' || esAutor(p, m.usuarioId) || m.moderador
+}
+
+/** La publicación si quien mira puede abrirla; si no, `no_encontrado` (no se revela que existe). */
+export function publicacionVisible(db: Pick<DB, 'plazaPublicaciones'>, id: string, m: Mirada): PublicacionPlaza {
+  const p = db.plazaPublicaciones.find((x) => x.id === id)
+  if (!p || !puedeVer(p, m)) throw new ApiError('no_encontrado', 'Esta publicación no está disponible')
+  return p
 }
 
 /** Bitácora de moderación de La Plaza. */

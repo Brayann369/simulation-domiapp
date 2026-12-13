@@ -56,7 +56,7 @@ describe('base simulada', () => {
     const actual = leer()
     const v10 = JSON.parse(JSON.stringify(actual)) as Record<string, unknown>
     v10.version = 10
-    for (const k of ['plazaPerfiles', 'plazaPublicaciones', 'plazaAcciones', 'semillaPlaza']) delete v10[k]
+    for (const k of ['plazaPerfiles', 'plazaPublicaciones', 'plazaAcciones', 'plazaComentarios', 'plazaMeGusta', 'semillaPlaza']) delete v10[k]
     v10.usuarios = (v10.usuarios as { id: string }[]).filter((u) => !u.id.startsWith('pl-'))
     ;(v10.usuarios as { nombre: string }[])[0]!.nombre = 'Dato de prueba'
     localStorage.setItem('domiapp:db', JSON.stringify(v10))
@@ -67,6 +67,7 @@ describe('base simulada', () => {
     expect(migrada.usuarios).toHaveLength(actual.usuarios.length)
     expect(migrada.perfilesTrabajador).toHaveLength(actual.perfilesTrabajador.length)
     expect(migrada.plazaPublicaciones).toHaveLength(actual.plazaPublicaciones.length)
+    expect(migrada.plazaComentarios).toHaveLength(actual.plazaComentarios.length)
     expect(migrada.semillaPlaza).toBeGreaterThan(0)
   })
 
