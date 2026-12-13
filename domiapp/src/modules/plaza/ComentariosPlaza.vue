@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // V10 (P13, CU-98): comentarios de una publicación. Hilos del más antiguo al más nuevo, respuestas de
 // un solo nivel (RN-79) y caja para escribir al final. Lo que comenta otro teléfono llega sin recargar.
+// Fase 3: denunciar un comentario (CU-103) y, con una sanción vigente, el aviso en vez de la caja (RN-85).
 import { computed, nextTick, ref } from 'vue'
-import { MessageCircle, Send, X } from 'lucide-vue-next'
+import { Ban, MessageCircle, Send, X } from 'lucide-vue-next'
 import { api, type ComentarioPlazaVista } from '@/api'
 import UiButton from '@/design/UiButton.vue'
 import UiInput from '@/design/UiInput.vue'
@@ -14,9 +15,10 @@ import { useAccion } from '@/composables/useAccion'
 import { CONFIG } from '@/domain/config'
 import { errorComentario } from '@/domain/rules/plaza/comentarios'
 import ComentarioPlazaItem from './ComentarioPlazaItem.vue'
+import HojaDenunciaPlaza from './HojaDenunciaPlaza.vue'
 import { nombreDe } from './textos'
 
-const props = defineProps<{ publicacionId: string; puedeComentar: boolean; total: number; ahora: number }>()
+const props = defineProps<{ publicacionId: string; puedeComentar: boolean; total: number; ahora: number; bloqueo?: string | null }>()
 
 const MAX = CONFIG.plaza.maxCaracteresComentario
 const { datos: hilos, cargando, error, cargar, reintentar } = useDatos(() => api.plaza.comentarios(props.publicacionId))
@@ -46,6 +48,13 @@ async function comentar() {
   await cargar()
 }
 
+const porDenunciar = ref<ComentarioPlazaVista | null>(null)
+const hojaDenuncia = ref(false)
+function denunciar(c: ComentarioPlazaVista) {
+  porDenunciar.value = c
+  hojaDenuncia.value = true
+}
+
 const porEliminar = ref<ComentarioPlazaVista | null>(null)
 const borrar = useAccion()
 async function eliminar() {
@@ -68,11 +77,14 @@ async function eliminar() {
     </p>
     <ul v-else class="flex flex-col gap-3" aria-label="Comentarios">
       <li v-for="h in hilos" :key="h.id">
-        <ComentarioPlazaItem :c="h" :ahora="ahora" @responder="responder" @eliminar="porEliminar = $event" />
+        <ComentarioPlazaItem :c="h" :ahora="ahora" @responder="responder" @eliminar="porEliminar = $event" @denunciar="denunciar" />
       </li>
     </ul>
 
-    <form v-if="puedeComentar" ref="caja" class="flex flex-col gap-2" novalidate @submit.prevent="comentar">
+    <p v-if="bloqueo" class="flex gap-2 rounded-2xl bg-rose-50 px-3 py-2.5 text-sm text-rose-900" role="status">
+      <Ban class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{{ bloqueo }}</span>
+    </p>
+    <form v-else-if="puedeComentar" ref="caja" class="flex flex-col gap-2" novalidate @submit.prevent="comentar">
       <p v-if="respondiendo" class="flex items-center justify-between gap-2 rounded-xl bg-marca-50 px-3 py-1.5 text-sm text-marca-900">
         <span class="truncate">Respondiendo a {{ respondiendo.autor ? nombreDe(respondiendo.autor) : 'un comentario' }}</span>
         <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full" aria-label="Cancelar la respuesta" @click="respondiendo = null">
@@ -93,6 +105,8 @@ async function eliminar() {
       </div>
     </form>
   </section>
+
+  <HojaDenunciaPlaza v-if="porDenunciar" v-model="hojaDenuncia" tipo="comentario" :objetivo-id="porDenunciar.id" @denunciado="cargar" />
 
   <UiBottomSheet :model-value="Boolean(porEliminar)" titulo="¿Eliminar tu comentario?" @update:model-value="(v: boolean) => !v && (porEliminar = null)">
     <p class="mb-4 text-stone-600">Ya no lo verá nadie. No se puede deshacer.</p>

@@ -5,6 +5,8 @@ import type { CasoAtencion, CategoriaQueja, Notificacion, PreferenciasNotificaci
 import type {
   AccionModeracionPlaza,
   ComentarioPlaza,
+  DenunciaPlaza,
+  SancionPlaza,
   MeGustaPlaza,
   AcuerdoTrabajo,
   AlertaTrabajo,
@@ -234,6 +236,10 @@ export interface DB {
   /** Fase 2: comentarios (nunca se borran) y Me gusta. */
   plazaComentarios: ComentarioPlaza[]
   plazaMeGusta: MeGustaPlaza[]
+  /** Fase 3: denuncias (RN-77, RN-78), sanciones (RN-85) y la lista de palabras prohibidas. */
+  plazaDenuncias: DenunciaPlaza[]
+  plazaSanciones: SancionPlaza[]
+  plazaPalabras: string[]
   /** Versión de los datos sembrados de La Plaza (mock/seed/plaza.ts). */
   semillaPlaza: number
 }

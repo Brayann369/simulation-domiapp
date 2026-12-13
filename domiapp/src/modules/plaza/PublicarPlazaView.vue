@@ -2,10 +2,11 @@
 // V10 (P13, CU-92, CU-93, CU-94 y CU-95): publicar o editar. El formulario cambia según la sección:
 // en el Mercado pide título, precio o "A convenir" y de 1 a 5 fotos. Las fotos se comprimen y se
 // guardan en el teléfono antes de enviar. Si la cuenta es nueva, avisa que quedará en revisión (RN-69,
-// RN-71). Las reglas las valida el servidor; aquí solo se reflejan para avisar antes.
+// RN-71). Las reglas las valida el servidor; aquí solo se reflejan para avisar antes. Fase 3: antes de la
+// primera publicación pide aceptar las reglas (CU-91), y con una sanción vigente no deja publicar (RN-85).
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Clock, Send } from 'lucide-vue-next'
+import { Ban, Clock, Send } from 'lucide-vue-next'
 import { api } from '@/api'
 import type { MiPerfilPlaza, NuevaPublicacionPlaza, PublicacionPlazaVista } from '@/api'
 import { CONFIG } from '@/domain/config'
@@ -18,10 +19,12 @@ import UiInput from '@/design/UiInput.vue'
 import UiFotos, { type FotoGuardada } from '@/design/UiFotos.vue'
 import UiSkeleton from '@/design/UiSkeleton.vue'
 import UiErrorReintentar from '@/design/UiErrorReintentar.vue'
+import UiEmptyState from '@/design/UiEmptyState.vue'
 import { useDatos } from '@/composables/useDatos'
 import { useAccion } from '@/composables/useAccion'
 import { useToasts } from '@/stores/toasts'
-import { NOMBRE_SECCION, seccionDeSlug } from './textos'
+import HojaReglasPlaza from './HojaReglasPlaza.vue'
+import { hastaSancion, NOMBRE_SECCION, seccionDeSlug } from './textos'
 
 const P = CONFIG.plaza
 const route = useRoute()
@@ -58,9 +61,15 @@ function llenar(o: PublicacionPlazaVista) {
   fotos.value = o.medios.map((m) => ({ ref: m.ref, refMiniatura: m.refMiniatura, ancho: m.ancho, alto: m.alto }))
 }
 const listo = ref(false)
+// CU-91: la hoja de reglas sale al entrar a la primera publicación y otra vez al tocar Publicar.
+const reglasAceptadas = ref(true)
+const hojaReglas = ref(false)
+let enviarAlAceptar = false
 watch(datos, (d) => {
   if (!d || listo.value) return
   listo.value = true
+  reglasAceptadas.value = Boolean(d.perfil.aceptoReglasEn) || Boolean(editarId)
+  hojaReglas.value = !reglasAceptadas.value && !d.perfil.sancion
   if (d.original) llenar(d.original)
   else if (!d.perfil.secciones.includes(seccion.value)) seccion.value = d.perfil.secciones.includes('comunidad') ? 'comunidad' : d.perfil.secciones[0]!
 })
@@ -88,10 +97,21 @@ const problema = computed(() => (perfil.value ? errorPublicacion(datosEnvio.valu
 // Va a revisión: cuenta nueva publicando, o editando algo que ya estaba publicado o pendiente.
 const vaARevision = computed(() => perfil.value && !perfil.value.sinRevision)
 
+function alAceptarReglas() {
+  reglasAceptadas.value = true
+  if (enviarAlAceptar) void enviar()
+}
+
 const accion = useAccion()
 async function enviar() {
   intento.value = true
   if (problema.value) return
+  enviarAlAceptar = false
+  if (!reglasAceptadas.value) {
+    enviarAlAceptar = true
+    hojaReglas.value = true
+    return
+  }
   const p = await accion.ejecutar(() => (editarId ? api.plaza.editar(editarId, datosEnvio.value) : api.plaza.publicar(datosEnvio.value)))
   if (!p) return
   toasts.exito(p.estado === 'pendiente' ? 'Quedó en revisión. Te avisamos cuando salga' : editarId ? 'Cambios guardados' : 'Publicada')
@@ -104,6 +124,10 @@ async function enviar() {
   <main class="pb-seguro flex min-w-0 flex-col gap-5 px-4 pt-2">
     <UiErrorReintentar v-if="error" :mensaje="error" @reintentar="reintentar" />
     <div v-else-if="cargando || !perfil" class="flex flex-col gap-3"><UiSkeleton alto="3rem" /><UiSkeleton alto="10rem" /></div>
+    <template v-else-if="perfil.sancion">
+      <UiEmptyState :icono="Ban" titulo="Por ahora no puedes publicar" :texto="`Tienes una sanción en La Plaza ${hastaSancion(perfil.sancion)}. Motivo: ${perfil.sancion.motivo}. Tu cuenta de DomiApp sigue activa.`" />
+      <UiButton variante="secundario" bloque @click="router.push({ name: 'plaza-reglas' })">Ver las reglas de La Plaza</UiButton>
+    </template>
     <form v-else class="flex flex-col gap-5" novalidate @submit.prevent="enviar">
       <div v-if="secciones.length > 1" role="radiogroup" aria-label="Dónde publicar" :class="['grid gap-1 rounded-2xl bg-stone-200/70 p-1', secciones.length === 3 ? 'grid-cols-3' : 'grid-cols-2']">
         <button
@@ -184,4 +208,5 @@ async function enviar() {
       </UiButton>
     </form>
   </main>
+  <HojaReglasPlaza v-model="hojaReglas" @aceptadas="alAceptarReglas" />
 </template>

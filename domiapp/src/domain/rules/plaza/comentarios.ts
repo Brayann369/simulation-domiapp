@@ -1,8 +1,10 @@
 // V10, La Plaza (P13), Fase 2: comentarios con respuestas de un nivel, Me gusta y a quién se avisa.
 // RN-78 (un Me gusta por usuario y publicación), RN-79 (comentario hasta CONFIG.plaza.maxCaracteresComentario,
 // respuestas de un solo nivel). Funciones puras: el servidor simulado las usa dentro de `escribir`.
+import { ApiError } from '@/api/errores'
 import { CONFIG } from '@/domain/config'
-import type { AutorPlaza, ComentarioPlaza, MeGustaPlaza, PublicacionPlaza } from '@/domain/types'
+import type { AutorPlaza, ComentarioPlaza, EstadoComentarioPlaza, MeGustaPlaza, PublicacionPlaza } from '@/domain/types'
+import type { ActorPlaza } from './estados'
 
 /** Solo se comenta y se da Me gusta en lo que está publicado. */
 export const admiteInteraccion = (p: Pick<PublicacionPlaza, 'estado'>) => p.estado === 'publicada'
@@ -36,17 +38,56 @@ export interface Hilo {
 
 const porFecha = (a: ComentarioPlaza, b: ComentarioPlaza) => a.creadoEn - b.creadoEn || (a.id < b.id ? -1 : 1)
 
+const esVisible = (c: ComentarioPlaza) => c.estado === 'visible'
+
 /**
- * Hilos de una publicación, del más antiguo al más nuevo. Las respuestas que no están visibles no
- * salen; un comentario raíz que ya no está visible solo sale (como "eliminado") si tiene respuestas visibles.
+ * Hilos de una publicación, del más antiguo al más nuevo. Las respuestas que no se ven no salen; un
+ * comentario raíz que no se ve solo sale (como "eliminado") si tiene respuestas que se ven. `seVe`
+ * permite que el autor vea lo suyo oculto (Fase 3).
  */
-export function hilos(comentarios: ComentarioPlaza[], publicacionId: string): Hilo[] {
+export function hilos(comentarios: ComentarioPlaza[], publicacionId: string, seVe: (c: ComentarioPlaza) => boolean = esVisible): Hilo[] {
   const propios = comentarios.filter((c) => c.publicacionId === publicacionId)
   return propios
     .filter((c) => !c.padreId)
     .sort(porFecha)
-    .map((c) => ({ comentario: c, respuestas: propios.filter((r) => r.padreId === c.id && r.estado === 'visible').sort(porFecha) }))
-    .filter((h) => h.comentario.estado === 'visible' || h.respuestas.length > 0)
+    .map((c) => ({ comentario: c, respuestas: propios.filter((r) => r.padreId === c.id && seVe(r)).sort(porFecha) }))
+    .filter((h) => seVe(h.comentario) || h.respuestas.length > 0)
+}
+
+// --- Fase 3: estados del comentario (P13, sección 8) ---
+
+export type AccionComentario = 'ocultar' | 'restablecer' | 'retirar' | 'eliminar'
+
+interface FilaComentario {
+  desde: readonly EstadoComentarioPlaza[]
+  accion: AccionComentario
+  hacia: EstadoComentarioPlaza
+  quien: readonly ActorPlaza[]
+}
+
+/** visible → oculto (3 denuncias o moderador) → visible (restablecer) o eliminado (retirar). El autor elimina en cualquier momento. */
+export const TRANSICIONES_COMENTARIO: readonly FilaComentario[] = [
+  { desde: ['visible'], accion: 'ocultar', hacia: 'oculto', quien: ['sistema', 'moderador'] },
+  { desde: ['oculto'], accion: 'restablecer', hacia: 'visible', quien: ['moderador'] },
+  { desde: ['visible', 'oculto'], accion: 'retirar', hacia: 'eliminado', quien: ['moderador'] },
+  { desde: ['visible', 'oculto'], accion: 'eliminar', hacia: 'eliminado', quien: ['autor'] },
+]
+
+export function puedeTransicionarComentario(c: Pick<ComentarioPlaza, 'estado'>, accion: AccionComentario, actor: ActorPlaza): boolean {
+  return TRANSICIONES_COMENTARIO.some((f) => f.accion === accion && f.desde.includes(c.estado) && f.quien.includes(actor))
+}
+
+/** Pura: devuelve una copia. `transicion_invalida` si la tabla no lo permite. */
+export function transicionarComentario(c: ComentarioPlaza, accion: AccionComentario, actor: ActorPlaza, t: number, motivo?: string): ComentarioPlaza {
+  const fila = TRANSICIONES_COMENTARIO.find((f) => f.accion === accion && f.desde.includes(c.estado) && f.quien.includes(actor))
+  if (!fila) throw new ApiError('transicion_invalida', 'Ese comentario ya no admite esa acción')
+  const nuevo: ComentarioPlaza = { ...c, estado: fila.hacia }
+  if (fila.hacia === 'eliminado') nuevo.eliminadoEn = t
+  if (accion === 'restablecer') {
+    delete nuevo.motivoEstado
+    nuevo.totalDenuncias = 0
+  } else if (motivo?.trim()) nuevo.motivoEstado = motivo.trim()
+  return nuevo
 }
 
 /** El total de la publicación: comentarios y respuestas visibles. */

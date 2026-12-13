@@ -2,9 +2,13 @@
 // mock/server y mañana una implementación HTTP con las mismas firmas.
 import type {
   ArchivoGuardado,
+  AccionModeracionPlaza,
+  EstadoComentarioPlaza,
   EstadoPublicacionPlaza,
   MedioPlaza,
+  MotivoDenunciaPlaza,
   PerfilPlaza,
+  TipoSancionPlaza,
   SeccionPlaza,
   VerificacionPlaza,
   CargaAcarreo,
@@ -1279,7 +1283,8 @@ export type ObjetivoReporte = ReporteTrabajos['objetivo']
 
 // ---------- V10: La Plaza (P13: CU-89 a CU-114) ----------
 // Fase 1: feed, detalle, publicar, editar, eliminar, mis publicaciones, mi perfil, y aprobar y
-// rechazar. Fase 2: comentarios, Me gusta, compartir y la página pública. Las reglas están en `domain/rules/plaza/`; los números, en `CONFIG.plaza`.
+// rechazar. Fase 2: comentarios, Me gusta, compartir y la página pública. Fase 3: reglas, denuncias,
+// ocultar, restablecer, retirar, sanciones, bitácora y palabras prohibidas. Las reglas están en `domain/rules/plaza/`; los números, en `CONFIG.plaza`.
 
 /** Autor ya resuelto para la pantalla (RN-84: nunca anónimo). */
 export interface AutorPlazaVista {
@@ -1320,7 +1325,9 @@ export interface PublicacionPlazaVista {
   propia: boolean
   /** Quien mira ya le dio Me gusta (RN-78). */
   meGusta: boolean
-  puede: { editar: boolean; eliminar: boolean; comentar: boolean; compartir: boolean }
+  /** Quien mira ya la denunció (RN-78). */
+  yaDenuncie: boolean
+  puede: { editar: boolean; eliminar: boolean; comentar: boolean; compartir: boolean; denunciar: boolean }
 }
 
 /** CU-90. Los comentarios se piden aparte (`comentarios`). */
@@ -1330,8 +1337,13 @@ export type PublicacionPlazaDetalle = PublicacionPlazaVista
 export interface ComentarioPlazaVista {
   id: string
   padreId?: string
-  /** `eliminado`: solo queda el lugar porque tiene respuestas; no trae autor ni texto. */
-  estado: 'visible' | 'eliminado'
+  /**
+   * `eliminado`: solo queda el lugar porque tiene respuestas; no trae autor ni texto.
+   * `oculto`: solo lo ve su autor, mientras un moderador lo revisa (Fase 3).
+   */
+  estado: 'visible' | 'oculto' | 'eliminado'
+  /** Solo para su autor: por qué lo ocultaron. */
+  motivoEstado?: string
   autor?: AutorPlazaVista
   texto: string
   creadoEn: number
@@ -1339,8 +1351,51 @@ export interface ComentarioPlazaVista {
   propio: boolean
   /** La escribió el autor de la publicación (etiqueta "Autor"). */
   delAutor: boolean
-  puede: { responder: boolean; eliminar: boolean }
+  yaDenuncie: boolean
+  puede: { responder: boolean; eliminar: boolean; denunciar: boolean }
   respuestas: ComentarioPlazaVista[]
+}
+
+/** CU-103 */
+export interface NuevaDenunciaPlaza {
+  tipoObjetivo: 'publicacion' | 'comentario'
+  objetivoId: string
+  motivo: MotivoDenunciaPlaza
+  detalle?: string
+}
+
+export type TipoObjetivoModeracion = 'publicacion' | 'comentario'
+
+export interface FiltroModeracionPlaza {
+  municipioId?: string
+}
+
+/** CU-106: denuncias abiertas de un elemento, con su contexto para decidir. */
+export interface DenunciasAgrupadasPlaza {
+  tipoObjetivo: TipoObjetivoModeracion
+  objetivoId: string
+  /** La publicación denunciada, o la del comentario. */
+  publicacion: PublicacionPlazaVista
+  comentario?: { id: string; texto: string; autor: AutorPlazaVista; estado: EstadoComentarioPlaza }
+  /** El usuario que escribió el contenido (para sancionar); vacío si es un negocio. */
+  autorUsuarioId?: string
+  /** Ya está oculto (por denuncias o por un moderador). */
+  oculto: boolean
+  total: number
+  motivos: Partial<Record<MotivoDenunciaPlaza, number>>
+  detalles: string[]
+  primera: number
+  ultima: number
+}
+
+/** RN-85: la sanción vigente, como la ve el sancionado. */
+export interface SancionPlazaVista {
+  id: string
+  tipo: TipoSancionPlaza
+  motivo: string
+  desde: number
+  /** null = permanente */
+  hasta: number | null
 }
 
 /** Página pública `/pl/:id` (CU-100): sin sesión y sin nada de quien mira. */
@@ -1399,6 +1454,8 @@ export interface MiPerfilPlaza extends PerfilPlaza {
   sinRevision: boolean
   /** RN-69: cuántas aprobadas necesita para ser confiable. */
   aprobadasParaConfiable: number
+  /** RN-85: si tiene una sanción vigente, no publica, comenta ni denuncia. */
+  sancion?: SancionPlazaVista
 }
 
 export interface PlazaApi {
@@ -1418,6 +1475,8 @@ export interface PlazaApi {
   editar(publicacionId: string, cambios: CambiosPublicacionPlaza): Promise<PublicacionPlazaVista>
   /** CU-95: pasa a eliminada; el contenido se conserva (RN-87). */
   eliminar(publicacionId: string): Promise<void>
+  /** CU-91: una vez, antes de la primera publicación. */
+  aceptarReglas(): Promise<MiPerfilPlaza>
 
   // --- Interacción (Fase 2) ---
   /** CU-90: hilos de la publicación, del más antiguo al más nuevo. */
@@ -1432,12 +1491,30 @@ export interface PlazaApi {
   enlaceCompartir(publicacionId: string): Promise<string>
   /** Página pública `/pl/:id`, sin sesión: null si no existe o no está publicada. */
   vistaPublica(publicacionId: string): Promise<PublicacionPlazaPublica | null>
+  /** CU-103, RN-77, RN-78: con 3 de personas distintas se oculta solo (CU-113). */
+  denunciar(d: NuevaDenunciaPlaza): Promise<{ oculto: boolean }>
 
   // --- Moderación (moderador y administrador) ---
   /** CU-105 */
-  pendientes(f?: { municipioId?: string }): Promise<PublicacionPlazaVista[]>
+  pendientes(f?: FiltroModeracionPlaza): Promise<PublicacionPlazaVista[]>
   aprobar(publicacionId: string): Promise<void>
   rechazar(publicacionId: string, motivo: string): Promise<void>
+  /** CU-106: abiertas, agrupadas por elemento, las de más denuncias primero. */
+  denunciasAbiertas(f?: FiltroModeracionPlaza): Promise<DenunciasAgrupadasPlaza[]>
+  ocultar(tipo: TipoObjetivoModeracion, id: string, motivo: string): Promise<void>
+  /** Vuelve a mostrarlo (si estaba oculto) y descarta sus denuncias abiertas. */
+  restablecer(tipo: TipoObjetivoModeracion, id: string): Promise<void>
+  /** Lo retira con motivo y acepta las denuncias. Una publicación retirada devuelve a su autor a Nuevo (RN-70). */
+  retirar(tipo: TipoObjetivoModeracion, id: string, motivo: string): Promise<void>
+  /** CU-111, RN-85: 1 o 7 días (moderador) o permanente (administrador). */
+  sancionar(usuarioId: string, tipo: TipoSancionPlaza, motivo: string, publicacionId?: string): Promise<SancionPlazaVista>
+  levantarSancion(sancionId: string): Promise<void>
+  /** La más reciente primero. */
+  bitacora(f?: FiltroModeracionPlaza): Promise<AccionModeracionPlaza[]>
+
+  // --- Solo administrador ---
+  palabrasProhibidas(): Promise<string[]>
+  guardarPalabrasProhibidas(lista: string[]): Promise<string[]>
 }
 
 export interface Api {

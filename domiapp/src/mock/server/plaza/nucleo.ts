@@ -3,12 +3,17 @@
 import type { AutorPlazaVista, PublicacionPlazaVista } from '@/api/contratos'
 import { ApiError } from '@/api/errores'
 import { admiteInteraccion } from '@/domain/rules/plaza/comentarios'
+import { yaDenuncio } from '@/domain/rules/plaza/denuncias'
+import { mensajeFiltro, palabraProhibida } from '@/domain/rules/plaza/filtro'
+import { sancionActiva } from '@/domain/rules/plaza/sanciones'
+import { fechaHora } from '@/domain/formato'
 import { puedeTransicionar } from '@/domain/rules/plaza/estados'
 import { fijadaVigente } from '@/domain/rules/plaza/feed'
 import { esModerador, perfilInicial } from '@/domain/rules/plaza/niveles'
 import { nombreCategoria } from '@/domain/rules/plaza/validacion'
 import type { AccionModeracionPlaza, AutorPlaza, PerfilPlaza, PublicacionPlaza } from '@/domain/types'
 import { nuevoId, type DB } from '../../db'
+import { ahora } from '../../clock'
 
 export const mismoAutor = (a: AutorPlaza, b: AutorPlaza) => a.tipo === b.tipo && a.id === b.id
 export const autorUsuario = (id: string): AutorPlaza => ({ tipo: 'usuario', id })
@@ -59,14 +64,37 @@ export function autorVista(db: DB, autor: AutorPlaza): AutorPlazaVista {
 export interface Mirada {
   usuarioId?: string
   moderador: boolean
+  /** RN-85: lee, pero no comenta ni denuncia. */
+  sancionado: boolean
 }
 
 export function miradaDe(db: DB, usuarioId: string | undefined): Mirada {
-  return { usuarioId, moderador: usuarioId ? esModerador(perfilLectura(db, autorUsuario(usuarioId))) : false }
+  if (!usuarioId) return { moderador: false, sancionado: false }
+  return {
+    usuarioId,
+    moderador: esModerador(perfilLectura(db, autorUsuario(usuarioId))),
+    sancionado: Boolean(sancionActiva(db.plazaSanciones, usuarioId, ahora())),
+  }
+}
+
+/** RN-85: lanza `sancionado` si el usuario tiene una sanción vigente de La Plaza. Los negocios no se sancionan aquí. */
+export function exigirSinSancion(db: Pick<DB, 'plazaSanciones'>, autor: AutorPlaza, verbo: 'publicar' | 'comentar' | 'denunciar', t: number): void {
+  if (autor.tipo !== 'usuario') return
+  const s = sancionActiva(db.plazaSanciones, autor.id, t)
+  if (!s) return
+  const hasta = s.hasta === null ? 'de forma permanente' : `hasta el ${fechaHora(s.hasta)}`
+  throw new ApiError('sancionado', `No puedes ${verbo} en La Plaza ${hasta}. Motivo: ${s.motivo}`)
+}
+
+/** Filtro de palabras (Fase 3): lanza `texto_no_permitido` con la palabra encontrada. */
+export function exigirTextoPermitido(db: Pick<DB, 'plazaPalabras'>, ...textos: (string | undefined)[]): void {
+  const encontrada = palabraProhibida(textos.filter(Boolean).join(' \n '), db.plazaPalabras)
+  if (encontrada) throw new ApiError('texto_no_permitido', mensajeFiltro(encontrada))
 }
 
 export function vista(db: DB, p: PublicacionPlaza, m: Mirada, t: number): PublicacionPlazaVista {
   const propia = esAutor(p, m.usuarioId)
+  const yaDenunciada = Boolean(m.usuarioId) && yaDenuncio(db.plazaDenuncias, 'publicacion', p.id, m.usuarioId!)
   return {
     id: p.id,
     seccion: p.seccion,
@@ -93,9 +121,11 @@ export function vista(db: DB, p: PublicacionPlaza, m: Mirada, t: number): Public
     puede: {
       editar: propia && puedeTransicionar(p, 'editar', 'autor'),
       eliminar: propia && puedeTransicionar(p, 'eliminar', 'autor'),
-      comentar: Boolean(m.usuarioId) && admiteInteraccion(p),
+      comentar: Boolean(m.usuarioId) && !m.sancionado && admiteInteraccion(p),
       compartir: admiteInteraccion(p),
+      denunciar: Boolean(m.usuarioId) && !propia && !m.sancionado && admiteInteraccion(p) && !yaDenunciada,
     },
+    yaDenuncie: yaDenunciada,
   }
 }
 

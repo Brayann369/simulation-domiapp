@@ -32,6 +32,7 @@ Cuerpo de error único, que el cliente convierte en `ApiError(codigo, mensaje)` 
 | `transicion_invalida` (V10: la publicación de La Plaza no admite esa acción en su estado) | 409 |
 | `sin_sesion` | 401 |
 | `no_permitido`, `sin_verificar`, `celular_no_verificado` | 403 |
+| `reglas_no_aceptadas`, `sancionado` (V10: La Plaza pide aceptar las reglas antes de la primera publicación; la cuenta tiene una sanción vigente en La Plaza) | 403 |
 | `no_encontrado`, `no_registrado` | 404 |
 | `celular_registrado`, `servicio_en_curso`, `ya_en_turno`, `fuera_de_turno`, `turno_incompleto`, `rodamiento_pendiente`, `nada_que_pagar` | 409 |
 | `codigo_invalido`, `codigo_vencido` | 422 |
@@ -379,6 +380,26 @@ Fase 2, interacción. `PublicacionPlazaVista` suma `meGusta` (si quien mira ya d
 | `vistaPublica` | `GET /publico/plaza/:id` (sin token) | — | `PublicacionPlazaPublica \| null`: solo si está `publicada`; sin nada de quien mira (ni `propia`, ni `motivoEstado`, ni comentarios) | — |
 
 La página pública también debe servir etiquetas Open Graph (título, primera foto y municipio) para que WhatsApp muestre la vista previa del enlace. Las fotos de una publicación pública necesitan una URL que se pueda ver sin sesión. Las fotos se suben antes con `POST /archivos` (un `tipo` nuevo para La Plaza) y la publicación solo lleva los ids, con la miniatura de 400 px aparte (ver "Archivos").
+
+Fase 3, moderación. Reglas en `domain/rules/plaza/` (`filtro.ts`, `denuncias.ts`, `sanciones.ts` y las transiciones del comentario en `comentarios.ts`); valores en `CONFIG.plaza` (`denunciasParaOcultar`, `maxCaracteresDetalleDenuncia`, `diasSancionCorta`, `diasSancionLarga`). `PerfilPlaza` suma `aceptoReglasEn?` (sin valor: debe aceptar las reglas) y `MiPerfilPlaza` suma `sancion?` (la vigente, con `hasta` en ms o `null` si es permanente). `PublicacionPlazaVista.puede` y `ComentarioPlazaVista.puede` suman `denunciar` (falso para lo propio, si ya se denunció o con sanción) y las dos vistas traen `yaDenuncie`. Un comentario `oculto` solo le llega a su autor, con `motivoEstado`.
+
+`publicar` exige, en este orden: reglas aceptadas (`reglas_no_aceptadas`, solo para autores `usuario`), sin sanción (`sancionado`) y texto sin palabras prohibidas (`texto_no_permitido`, el mensaje dice cuál). `editar` y `comentar` revisan la sanción y el filtro. Comentar no exige aceptar las reglas.
+
+| Método | Ruta | Cuerpo | Respuesta | Errores |
+| --- | --- | --- | --- | --- |
+| `aceptarReglas` | `POST /plaza/perfil/reglas` | — | `MiPerfilPlaza` con `aceptoReglasEn` (CU-91). Repetirla no cambia nada | — |
+| `denunciar` | `POST /plaza/denuncias` | `NuevaDenunciaPlaza` (`tipoObjetivo: 'publicacion' \| 'comentario'`, `objetivoId`, `motivo` de la lista, `detalle?` hasta 300) | `{ oculto }`: `true` si con esta llegó a 3 denuncias abiertas de personas distintas y se ocultó (CU-113, RN-77); el autor recibe un aviso | `datos_invalidos` (motivo o detalle), `no_permitido` (lo propio, ya lo denunció: RN-78), `sancionado`, `no_encontrado` (no está publicada o visible) |
+| `denunciasAbiertas` | `GET /plaza/moderacion/denuncias?municipio=` | — | `DenunciasAgrupadasPlaza[]`: una entrada por contenido, con el conteo por motivo, los detalles, el autor y si ya está oculto; la más denunciada primero | `no_permitido` (sin rol de moderador) |
+| `ocultar` | `POST /plaza/moderacion/:tipo/:id/ocultar` | `{ motivo }` | — Lo saca de la vista hasta que se revise; el autor lo sigue viendo con el motivo | `no_permitido`, `transicion_invalida`, `datos_invalidos` |
+| `restablecer` | `POST /plaza/moderacion/:tipo/:id/restablecer` | — | — Lo vuelve a mostrar y cierra sus denuncias como descartadas. Sobre una publicación que sigue publicada solo descarta las denuncias | `no_permitido`, `transicion_invalida` |
+| `retirar` | `POST /plaza/moderacion/:tipo/:id/retirar` | `{ motivo }` | — Publicación a `retirada` o comentario a `eliminado`; cierra las denuncias como atendidas y avisa al autor con el motivo. En una publicación, el autor vuelve a nivel `nuevo` con 0 aprobadas (RN-70) | `no_permitido`, `transicion_invalida`, `datos_invalidos` |
+| `sancionar` | `POST /plaza/moderacion/sanciones` | `{ usuarioId, tipo: 'un_dia' \| 'siete_dias' \| 'permanente', motivo, publicacionId? }` | `SancionPlazaVista`. El sancionado recibe un aviso; su cuenta de DomiApp sigue activa (RN-85) | `no_permitido` (permanente sin ser administrador, sancionarse a sí mismo, sancionar a un administrador), `datos_invalidos` (sin motivo), `no_encontrado` |
+| `levantarSancion` | `POST /plaza/moderacion/sanciones/:id/levantar` | — | — Queda con `levantadaEn` y `levantadaPor`; una permanente solo la levanta el administrador | `no_permitido`, `no_encontrado` |
+| `bitacora` | `GET /plaza/moderacion/bitacora?municipio=` | — | `AccionModeracionPlaza[]`, la más reciente primero: aprobar, rechazar, ocultar, restablecer, retirar, sancionar, levantar sanción y cambios de palabras | `no_permitido` |
+| `palabrasProhibidas` | `GET /plaza/moderacion/palabras` | — | `string[]` | `no_permitido` (solo administrador) |
+| `guardarPalabrasProhibidas` | `PUT /plaza/moderacion/palabras` | `string[]` | `string[]` normalizada (sin tildes, en minúsculas, sin repetidas) | `no_permitido` (solo administrador) |
+
+El filtro compara palabras o frases completas después de normalizar el texto: sin tildes, en minúsculas y con las letras repetidas reducidas ("imbéciiil" cuenta como "imbecil"). El servidor real debe aplicar la misma normalización.
 
 ## `tiempoReal` y `reloj`
 

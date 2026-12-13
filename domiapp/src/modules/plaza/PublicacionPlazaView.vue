@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // V10 (P13, CU-90): detalle de una publicación. Fotos en carrusel, texto, precio en el Mercado y
 // contadores. El autor ve el estado con su motivo, Editar y Eliminar (CU-95). Fase 2: Me gusta (CU-99),
-// Compartir (CU-100) y comentarios (CU-98). Denunciar llega en la fase 3; Escribir al vendedor y Pedir
-// que me lo traigan, en la 5.
+// Compartir (CU-100) y comentarios (CU-98). Fase 3: Denunciar (CU-103) y, con una sanción vigente, sin
+// comentar (RN-85). Escribir al vendedor y Pedir que me lo traigan llegan en la 5.
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FileX, Heart, MapPin, MessageCircle, PenLine, Pin, Share2, Tag, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { FileX, Flag, Heart, MapPin, MessageCircle, PenLine, Pin, Share2, Tag, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { api } from '@/api'
 import UiTopBar from '@/design/UiTopBar.vue'
 import UiBadge from '@/design/UiBadge.vue'
@@ -22,8 +22,9 @@ import { recortar } from '@/domain/rules/plaza/comentarios'
 import { compartir } from '@/platform/compartir'
 import { useToasts } from '@/stores/toasts'
 import ComentariosPlaza from './ComentariosPlaza.vue'
+import HojaDenunciaPlaza from './HojaDenunciaPlaza.vue'
 import AutorPlaza from './AutorPlaza.vue'
-import { ESTADO_PLAZA, NOMBRE_SECCION, textoPrecio } from './textos'
+import { ESTADO_PLAZA, NOMBRE_SECCION, textoPrecio, textoSancion } from './textos'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,6 +36,9 @@ const fotos = computed(() => (p.value?.medios ?? []).map((m, i) => ({ src: m.ref
 const precio = computed(() => textoPrecio(p.value?.precio))
 
 const toasts = useToasts()
+const { datos: perfil } = useDatos(() => api.plaza.miPerfil())
+const bloqueo = computed(() => (perfil.value?.sancion ? textoSancion(perfil.value.sancion) : null))
+const hojaDenuncia = ref(false)
 
 // CU-99: el contador cambia de una vez con la respuesta; el resto llega con el refresco.
 const meGusta = useAccion()
@@ -124,6 +128,17 @@ async function eliminar() {
         >
           <Share2 class="size-5" aria-hidden="true" />Compartir
         </button>
+        <button
+          v-if="p.puede.denunciar || p.yaDenuncie"
+          type="button"
+          class="grid size-11 shrink-0 place-items-center rounded-full"
+          :class="[p.yaDenuncie ? 'text-rose-600' : 'text-stone-600', !p.puede.compartir && 'ml-auto']"
+          :aria-label="p.yaDenuncie ? 'Ya la denunciaste' : 'Denunciar esta publicación'"
+          :disabled="p.yaDenuncie"
+          @click="hojaDenuncia = true"
+        >
+          <Flag class="size-5" :fill="p.yaDenuncie ? 'currentColor' : 'none'" aria-hidden="true" />
+        </button>
       </div>
 
       <div v-if="p.puede.editar || p.puede.eliminar" class="flex flex-col gap-2">
@@ -135,7 +150,8 @@ async function eliminar() {
         </UiButton>
       </div>
 
-      <ComentariosPlaza v-if="p.estado === 'publicada' || p.totalComentarios" :publicacion-id="p.id" :puede-comentar="p.puede.comentar" :total="p.totalComentarios" :ahora="ahora" />
+      <ComentariosPlaza v-if="p.estado === 'publicada' || p.totalComentarios" :publicacion-id="p.id" :puede-comentar="p.puede.comentar" :total="p.totalComentarios" :ahora="ahora" :bloqueo="bloqueo" />
+      <HojaDenunciaPlaza v-model="hojaDenuncia" tipo="publicacion" :objetivo-id="p.id" />
     </template>
   </main>
 

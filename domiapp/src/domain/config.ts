@@ -258,6 +258,11 @@ export const CONFIG = {
     maxFijadasPorPestana: 3,
     /** RN-77 */
     denunciasParaOcultar: 3,
+    /** Supuesto del prototipo: detalle opcional de una denuncia (CU-103). */
+    maxCaracteresDetalleDenuncia: 300,
+    /** RN-85: sanciones del moderador (la permanente solo la pone el administrador). */
+    diasSancionCorta: 1,
+    diasSancionLarga: 7,
     /** RN-79 */
     maxCaracteresPublicacion: 3000,
     /** Supuesto del prototipo: texto mínimo de una publicación. */

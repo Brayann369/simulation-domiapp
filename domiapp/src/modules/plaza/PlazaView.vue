@@ -5,7 +5,7 @@
 // moderador aparece sin recargar (evento `cambio`).
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronDown, FileText, MapPin, Newspaper, PenLine } from 'lucide-vue-next'
+import { Ban, ChevronDown, FileText, MapPin, Newspaper, PenLine } from 'lucide-vue-next'
 import { api } from '@/api'
 import type { PublicacionPlazaVista } from '@/api'
 import { CONFIG } from '@/domain/config'
@@ -19,7 +19,7 @@ import { useAhora } from '@/composables/useAhora'
 import { useSesion } from '@/stores/sesion'
 import HojaMunicipio from './HojaMunicipio.vue'
 import TarjetaPublicacionPlaza from './TarjetaPublicacionPlaza.vue'
-import { NOMBRE_SECCION, SECCIONES, seccionDeSlug, slugDe } from './textos'
+import { NOMBRE_SECCION, SECCIONES, seccionDeSlug, slugDe, textoSancion } from './textos'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,7 +48,8 @@ const nombreMunicipio = computed(() => municipios.value?.find((m) => m.id === mu
 const hojaMunicipio = ref(false)
 
 const { datos: perfil } = useDatos(() => api.plaza.miPerfil())
-const puedePublicar = computed(() => perfil.value?.secciones.includes(seccion.value) ?? false)
+// RN-85: con una sanción vigente se lee, pero no se publica.
+const puedePublicar = computed(() => (perfil.value?.secciones.includes(seccion.value) ?? false) && !perfil.value?.sancion)
 
 // Feed con "Cargar más": se vuelven a pedir las páginas ya abiertas en cada `cambio`, para que lo
 // nuevo aparezca arriba sin perder lo que ya se veía.
@@ -139,7 +140,10 @@ const VACIO: Record<string, string> = {
       </button>
     </div>
 
-    <UiButton v-if="puedePublicar" bloque tamano="md" @click="router.push({ name: 'plaza-publicar', query: { seccion: slugDe(seccion) } })">
+    <p v-if="perfil?.sancion" class="flex gap-2 rounded-2xl bg-rose-50 px-3 py-2.5 text-sm text-rose-900" role="status">
+      <Ban class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{{ textoSancion(perfil.sancion) }}</span>
+    </p>
+    <UiButton v-else-if="puedePublicar" bloque tamano="md" @click="router.push({ name: 'plaza-publicar', query: { seccion: slugDe(seccion) } })">
       <PenLine class="size-5" aria-hidden="true" />Publicar en {{ NOMBRE_SECCION[seccion] }}
     </UiButton>
     <p v-else-if="perfil && seccion === 'noticia'" class="rounded-2xl bg-sky-50 px-3 py-2 text-sm text-sky-900">

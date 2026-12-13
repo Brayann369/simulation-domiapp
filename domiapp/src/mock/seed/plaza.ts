@@ -9,8 +9,31 @@ import type { DB } from '../db'
 /**
  * 1: cuentas verificadas, moderador, administrador y publicaciones iniciales (Fase 1).
  * 2: comentarios con respuestas y Me gusta de Andrés (Fase 2).
+ * 3: palabras prohibidas y una publicación sospechosa con 2 denuncias (Fase 3).
  */
-export const SEMILLA_PLAZA = 2
+export const SEMILLA_PLAZA = 3
+
+/** Fase 3: publicación con 2 denuncias abiertas; la tercera la oculta (RN-77). */
+export const PLAZA_SOSPECHOSA = 'pl-c-ganancias'
+
+/**
+ * Lista inicial del filtro (Fase 3): insultos comunes y frases de propaganda (RN-81). El administrador
+ * la cambia desde PlazaSim. No lleva palabras de uso normal ("perra" sale en los perros perdidos, "hp" es
+ * una marca de computadores): esas se atienden con denuncias.
+ */
+export const PALABRAS_PROHIBIDAS_INICIALES = [
+  'gonorrea',
+  'hijueputa',
+  'hijo de puta',
+  'imbecil',
+  'malparida',
+  'malparido',
+  'marica',
+  'puta',
+  'triplehijueputa',
+  'vote por',
+  'voten por',
+]
 
 /** Cuentas demo de La Plaza. */
 export const PLAZA_MODERADOR = 'pl-moderador'
@@ -23,10 +46,10 @@ export const PLAZA_NEGOCIO = 'n-05'
 /** Publicación pendiente sembrada, para que la cola del moderador no arranque vacía. */
 export const PLAZA_PENDIENTE_SEED = 'pl-c-repuestos'
 
-export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'semillaPlaza'>
+export type ColeccionesPlaza = Pick<DB, 'plazaPerfiles' | 'plazaPublicaciones' | 'plazaAcciones' | 'plazaComentarios' | 'plazaMeGusta' | 'plazaDenuncias' | 'plazaSanciones' | 'plazaPalabras' | 'semillaPlaza'>
 
 export function coleccionesPlazaVacias(): ColeccionesPlaza {
-  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], semillaPlaza: 0 }
+  return { plazaPerfiles: [], plazaPublicaciones: [], plazaAcciones: [], plazaComentarios: [], plazaMeGusta: [], plazaDenuncias: [], plazaSanciones: [], plazaPalabras: [], semillaPlaza: 0 }
 }
 
 interface CuentaPlaza {
@@ -55,7 +78,7 @@ const PERFILES: Omit<PerfilPlaza, 'publicacionesAprobadas'>[] = [
   { autor: { tipo: 'negocio', id: PLAZA_NEGOCIO }, nivel: 'confiable', verificacion: 'negocio', nombreVerificado: 'Panadería San Isidro', rol: 'usuario' },
   // "Cliente verificado": confiable, publica sin revisión.
   { autor: usuario('c-verificado'), nivel: 'confiable', verificacion: 'ninguna', rol: 'usuario' },
-  ...['c-bot-1', 'c-bot-2', 'c-bot-3', 'c-bot-5', 'c-tr-02', 'c-tr-06'].map(
+  ...['c-bot-1', 'c-bot-2', 'c-bot-3', 'c-bot-4', 'c-bot-5', 'c-tr-02', 'c-tr-06'].map(
     (id): Omit<PerfilPlaza, 'publicacionesAprobadas'> => ({ autor: usuario(id), nivel: 'confiable', verificacion: 'ninguna', rol: 'usuario' }),
   ),
 ]
@@ -159,6 +182,14 @@ const PUBLICACIONES: DatosPublicacion[] = [
     haceHoras: 30,
     fotos: ['ropa'],
     meGusta: 25,
+  },
+  {
+    id: PLAZA_SOSPECHOSA,
+    autor: usuario('c-bot-4'),
+    seccion: 'comunidad',
+    categoria: 'ayudas',
+    texto: 'Gane $500.000 diarios desde su casa sin experiencia. Solo debe consignar $50.000 de inscripción y le enviamos el kit. Escriba ya, cupos limitados.',
+    haceHoras: 7,
   },
   {
     id: 'pl-c-promo',
@@ -280,6 +311,12 @@ const COMENTARIOS: DatosComentario[] = [
   { id: 'plc-bici-1', publicacionId: 'pl-m-bici', autor: usuario('c-bot-8'), texto: '¿Todavía la tiene?', haceMin: 5000 },
 ]
 
+/** Fase 3: dos vecinos ya la denunciaron. */
+const DENUNCIAS = [
+  { id: 'pld-seed-1', denuncianteId: 'c-bot-6', motivo: 'estafa' as const, detalle: 'Piden plata por adelantado.', haceMin: 300 },
+  { id: 'pld-seed-2', denuncianteId: 'c-bot-7', motivo: 'estafa' as const, haceMin: 120 },
+]
+
 /** Me gusta de las cuentas demo (los contadores sembrados ya los incluyen). */
 const ME_GUSTA_DEMO = [
   { publicacionId: 'pl-c-perro', usuarioId: 'c-verificado' },
@@ -316,6 +353,7 @@ function crearCuenta(c: CuentaPlaza, ahora: number): Cliente {
 const mismaClave = (a: AutorPlaza, b: AutorPlaza) => a.tipo === b.tipo && a.id === b.id
 
 export function sembrarPlaza(db: Partial<ColeccionesPlaza> & Pick<DB, 'usuarios'>, ahora: number): void {
+  const semillaPrevia = db.semillaPlaza ?? 0
   const vacias = coleccionesPlazaVacias()
   for (const k of Object.keys(vacias) as (keyof ColeccionesPlaza)[]) {
     if (db[k] === undefined) (db as Record<string, unknown>)[k] = vacias[k]
@@ -387,6 +425,28 @@ export function sembrarPlaza(db: Partial<ColeccionesPlaza> & Pick<DB, 'usuarios'
     if (!usuarios.some((u) => u.id === m.usuarioId) || !pubs.some((p) => p.id === m.publicacionId)) continue
     if (!meGusta.some((x) => x.publicacionId === m.publicacionId && x.usuarioId === m.usuarioId)) meGusta.push({ ...m, creadoEn: ahora - 30 * TIEMPO.MIN })
   }
+  // Fase 3: palabras prohibidas y denuncias de la publicación sospechosa.
+  // Solo la primera vez: si el administrador vació la lista, no se vuelve a llenar.
+  if (semillaPrevia < 3 && !db.plazaPalabras!.length) db.plazaPalabras = [...PALABRAS_PROHIBIDAS_INICIALES]
+  const sospechosa = pubs.find((p) => p.id === PLAZA_SOSPECHOSA)
+  if (sospechosa?.estado === 'publicada') {
+    for (const d of DENUNCIAS) {
+      if (db.plazaDenuncias!.some((x) => x.id === d.id) || !usuarios.some((u) => u.id === d.denuncianteId)) continue
+      db.plazaDenuncias!.push({
+        id: d.id,
+        tipoObjetivo: 'publicacion',
+        objetivoId: PLAZA_SOSPECHOSA,
+        publicacionId: PLAZA_SOSPECHOSA,
+        denuncianteId: d.denuncianteId,
+        motivo: d.motivo,
+        detalle: d.detalle,
+        estado: 'abierta',
+        creadaEn: Math.max(ahora - d.haceMin * TIEMPO.MIN, (sospechosa.publicadaEn ?? ahora) + TIEMPO.MIN),
+      })
+    }
+    sospechosa.totalDenuncias = db.plazaDenuncias!.filter((x) => x.objetivoId === PLAZA_SOSPECHOSA && x.estado === 'abierta').length
+  }
+
   // El contador de comentarios es siempre el de los visibles (antes de la Fase 2 era un número sembrado).
   for (const p of pubs) p.totalComentarios = comentarios.filter((c) => c.publicacionId === p.id && c.estado === 'visible').length
 

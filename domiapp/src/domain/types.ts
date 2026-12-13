@@ -979,7 +979,7 @@ export interface PerfilPlaza {
   nombreVerificado?: string
   rol: RolPlaza
   publicacionesAprobadas: number
-  /** CU-91: sin valor, debe aceptar las reglas antes de publicar (Fase 3). */
+  /** CU-91: sin valor, debe aceptar las reglas antes de publicar. */
   aceptoReglasEn?: Instante
 }
 
@@ -1038,6 +1038,8 @@ export interface ComentarioPlaza {
   padreId?: Id
   texto: string
   estado: EstadoComentarioPlaza
+  /** Fase 3: por qué lo ocultaron o retiraron (lo ve su autor). */
+  motivoEstado?: string
   totalDenuncias: number
   creadoEn: Instante
   eliminadoEn?: Instante
@@ -1050,12 +1052,47 @@ export interface MeGustaPlaza {
   creadoEn: Instante
 }
 
-/** Lo que queda en la bitácora de moderación de La Plaza. */
+export type EstadoDenunciaPlaza = 'abierta' | 'aceptada' | 'descartada'
+
+/** CU-103. Una por usuario y elemento (RN-78). `aceptada` si el contenido se retiró. */
+export interface DenunciaPlaza {
+  id: Id
+  tipoObjetivo: 'publicacion' | 'comentario'
+  objetivoId: Id
+  /** La publicación (la misma, o la del comentario). */
+  publicacionId: Id
+  denuncianteId: Id
+  motivo: MotivoDenunciaPlaza
+  detalle?: string
+  estado: EstadoDenunciaPlaza
+  revisadaPor?: Id
+  revisadaEn?: Instante
+  creadaEn: Instante
+}
+
+export type TipoSancionPlaza = 'un_dia' | 'siete_dias' | 'permanente'
+
+/** CU-111, RN-85. Solo La Plaza: la cuenta de DomiApp sigue activa. */
+export interface SancionPlaza {
+  id: Id
+  usuarioId: Id
+  tipo: TipoSancionPlaza
+  motivo: string
+  desde: Instante
+  /** null = permanente */
+  hasta: Instante | null
+  aplicadaPor: Id
+  publicacionId?: Id
+  levantadaEn?: Instante
+  levantadaPor?: Id
+}
+
+/** Lo que queda en la bitácora de moderación de La Plaza. `moderadorId` es 'sistema' en lo automático. */
 export interface AccionModeracionPlaza {
   id: Id
   moderadorId: Id
-  accion: 'aprobar' | 'rechazar' | 'ocultar' | 'restablecer' | 'retirar' | 'verificar' | 'sancionar' | 'fijar' | 'urgente'
-  tipoObjetivo: 'publicacion' | 'comentario' | 'usuario' | 'reporte'
+  accion: 'aprobar' | 'rechazar' | 'ocultar' | 'restablecer' | 'retirar' | 'verificar' | 'sancionar' | 'levantar_sancion' | 'palabras' | 'fijar' | 'urgente'
+  tipoObjetivo: 'publicacion' | 'comentario' | 'usuario' | 'reporte' | 'palabras'
   objetivoId: Id
   motivo?: string
   creadaEn: Instante

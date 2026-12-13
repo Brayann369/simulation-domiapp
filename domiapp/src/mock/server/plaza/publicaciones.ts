@@ -1,17 +1,29 @@
 // V10, La Plaza, Fase 1: feed (CU-89), detalle (CU-90), publicar (CU-92 a CU-94), editar y eliminar
 // (CU-95), mis publicaciones y mi perfil. RN-67, RN-68, RN-69, RN-71, RN-79, RN-80, RN-87.
-import type { CambiosPublicacionPlaza, NuevaPublicacionPlaza, NuevoMedioPlaza, PlazaApi } from '@/api/contratos'
+import type { CambiosPublicacionPlaza, MiPerfilPlaza, NuevaPublicacionPlaza, NuevoMedioPlaza, PlazaApi } from '@/api/contratos'
 import { ApiError } from '@/api/errores'
 import { CONFIG } from '@/domain/config'
 import { transicionar, venceMercado } from '@/domain/rules/plaza/estados'
 import { paginaFeed } from '@/domain/rules/plaza/feed'
 import { estadoInicial, esModerador, publicaSinRevision, puedePublicarEn, seccionesPermitidas } from '@/domain/rules/plaza/niveles'
+import { sancionActiva } from '@/domain/rules/plaza/sanciones'
 import { errorPublicacion, SECCIONES_PLAZA, type DatosAValidar } from '@/domain/rules/plaza/validacion'
 import type { MedioPlaza, PerfilPlaza, PublicacionPlaza, SeccionPlaza } from '@/domain/types'
 import { leer, nuevoId, type DB } from '../../db'
 import { ahora } from '../../clock'
 import { anotar, copia, escribir, red, usuarioDeSesion } from '../util'
-import { autorUsuario, esAutor, miradaDe, perfilLectura, perfilOCrear, publicacionObligatoria, publicacionVisible, vista } from './nucleo'
+import {
+  autorUsuario,
+  esAutor,
+  exigirSinSancion,
+  exigirTextoPermitido,
+  miradaDe,
+  perfilLectura,
+  perfilOCrear,
+  publicacionObligatoria,
+  publicacionVisible,
+  vista,
+} from './nucleo'
 
 const NOMBRE_SECCION: Record<SeccionPlaza, string> = { noticia: 'Noticias', comunidad: 'Comunidad', mercado: 'Mercado' }
 
@@ -58,10 +70,15 @@ function validar(d: DatosAValidar, perfil: PerfilPlaza): void {
 export function crearPublicacion(db: DB, autor: PublicacionPlaza['autor'], municipioId: string, d: NuevaPublicacionPlaza, t: number): PublicacionPlaza {
   if (!db.municipios.some((m) => m.id === municipioId)) throw new ApiError('datos_invalidos', 'Elige un municipio válido')
   const perfil = perfilOCrear(db, autor)
+  // CU-91: las reglas se aceptan una vez, antes de la primera publicación.
+  if (autor.tipo === 'usuario' && !perfil.aceptoReglasEn)
+    throw new ApiError('reglas_no_aceptadas', 'Antes de tu primera publicación, lee y acepta las reglas de La Plaza')
+  exigirSinSancion(db, autor, 'publicar', t)
   const id = nuevoId('pl')
   const medios = mediosDe(d.medios, id)
   const datos = datosLimpios(d.seccion, d, medios)
   validar(datos, perfil)
+  exigirTextoPermitido(db, datos.titulo, datos.texto)
   const estado = estadoInicial(perfil)
   const p: PublicacionPlaza = {
     id,
@@ -88,13 +105,26 @@ export function crearPublicacion(db: DB, autor: PublicacionPlaza['autor'], munic
   return p
 }
 
+/** `miPerfil` y `aceptarReglas`. */
+function miPerfilDe(db: DB, usuarioId: string, t: number): MiPerfilPlaza {
+  const perfil = perfilLectura(db, autorUsuario(usuarioId))
+  const s = sancionActiva(db.plazaSanciones, usuarioId, t)
+  return {
+    ...perfil,
+    secciones: seccionesPermitidas(perfil),
+    sinRevision: publicaSinRevision(perfil),
+    aprobadasParaConfiable: CONFIG.plaza.aprobadasParaConfiable,
+    sancion: s ? { id: s.id, tipo: s.tipo, motivo: s.motivo, desde: s.desde, hasta: s.hasta } : undefined,
+  }
+}
+
 function nombreAutor(db: DB, p: PublicacionPlaza): string {
   return p.autor.tipo === 'negocio'
     ? (db.negocios.find((n) => n.id === p.autor.id)?.nombre ?? 'Negocio')
     : (db.usuarios.find((u) => u.id === p.autor.id)?.nombre ?? p.autor.id)
 }
 
-export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerfil' | 'misPublicaciones' | 'publicar' | 'editar' | 'eliminar'> = {
+export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerfil' | 'misPublicaciones' | 'publicar' | 'editar' | 'eliminar' | 'aceptarReglas'> = {
   async feed(f) {
     await red('lectura')
     const db = leer()
@@ -120,12 +150,17 @@ export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerf
     await red('lectura')
     const db = leer()
     const u = usuarioDeSesion(db)
-    const perfil = perfilLectura(db, autorUsuario(u.id))
-    return copia({
-      ...perfil,
-      secciones: seccionesPermitidas(perfil),
-      sinRevision: publicaSinRevision(perfil),
-      aprobadasParaConfiable: CONFIG.plaza.aprobadasParaConfiable,
+    return copia(miPerfilDe(db, u.id, ahora()))
+  },
+
+  async aceptarReglas() {
+    await red()
+    return escribir((db) => {
+      const u = usuarioDeSesion(db)
+      const t = ahora()
+      const perfil = perfilOCrear(db, autorUsuario(u.id))
+      perfil.aceptoReglasEn ??= t
+      return copia(miPerfilDe(db, u.id, t))
     })
   },
 
@@ -163,6 +198,7 @@ export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerf
       const u = usuarioDeSesion(db)
       const p = publicacionObligatoria(db, publicacionId)
       if (!esAutor(p, u.id)) throw new ApiError('no_permitido', 'Solo quien la publicó puede editarla')
+      exigirSinSancion(db, p.autor, 'publicar', ahora())
       const perfil = perfilOCrear(db, autorUsuario(u.id))
       const medios = cambios.medios ? mediosDe(cambios.medios, `${p.id}-e${Date.now().toString(36)}`) : p.medios
       const datos = datosLimpios(
@@ -177,6 +213,7 @@ export const plazaPublicacionesMock: Pick<PlazaApi, 'feed' | 'detalle' | 'miPerf
         medios,
       )
       validar(datos, perfil)
+      exigirTextoPermitido(db, datos.titulo, datos.texto)
       const t = ahora()
       // RN-71: un nuevo que edita una publicada la devuelve a revisión.
       const siguiente = transicionar(p, 'editar', 'autor', t, { sinRevision: publicaSinRevision(perfil) })

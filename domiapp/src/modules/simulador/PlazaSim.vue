@@ -1,17 +1,19 @@
 <script setup lang="ts">
-// V10 · Simulador, sección La Plaza (P13). Fase 1: la cola de publicaciones en revisión (CU-105),
-// con Aprobar y Rechazar con motivo. El simulador actúa como el moderador o el administrador
-// sembrados, así queda registrado quién aprobó (plazaAcciones).
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { mensajeDe } from '@/api'
+// V10 · Simulador, sección La Plaza (P13). Hace de panel web de moderación: el simulador actúa como el
+// moderador o el administrador sembrados ("Actuar como"), así la bitácora registra quién hizo qué.
+// Fase 1: cola de revisión (CU-105). Fase 2: "Un vecino comenta". Fase 3: denuncias (CU-106), cuentas y
+// sanciones (CU-111), palabras prohibidas y bitácora, y el escenario "Denuncias".
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { mensajeDe, type DenunciasAgrupadasPlaza } from '@/api'
 import UiBadge from '@/design/UiBadge.vue'
 import UiButton from '@/design/UiButton.vue'
 import { escuchar } from '@/mock/bus'
 import { leer } from '@/mock/db'
-import { plazaAdmin } from '@/mock/server/plaza/admin'
+import { plazaAdmin, plazaModeracionSim } from '@/mock/server/plaza/admin'
 import { fechaHora } from '@/domain/formato'
+import type { MotivoDenunciaPlaza, TipoSancionPlaza } from '@/domain/types'
 import { useToasts } from '@/stores/toasts'
-import { NOMBRE_SECCION } from '@/modules/plaza/textos'
+import { MOTIVO_DENUNCIA, NOMBRE_SECCION, TIPO_SANCION, hastaSancion } from '@/modules/plaza/textos'
 
 const toasts = useToasts()
 const version = ref(0)
@@ -20,9 +22,30 @@ onBeforeUnmount(quitar)
 
 const moderadores = computed(() => (version.value, plazaAdmin.moderadores()))
 const actor = ref(moderadores.value[0]?.id ?? '')
+const esAdmin = computed(() => moderadores.value.find((m) => m.id === actor.value)?.rol === 'admin')
 const pendientes = computed(() => (version.value, plazaAdmin.pendientes()))
 const publicadas = computed(() => (version.value, leer().plazaPublicaciones.filter((p) => p.estado === 'publicada').length))
 const motivo = ref<Record<string, string>>({})
+
+function intentar(accion: () => void, exito: string) {
+  try {
+    accion()
+    toasts.mostrar(exito)
+  } catch (e) {
+    toasts.mostrar(mensajeDe(e), 'error')
+  }
+}
+
+// --- Fase 1 ---
+function aprobar(id: string) {
+  intentar(() => plazaAdmin.aprobar(id, actor.value), 'Publicación aprobada')
+}
+function rechazar(id: string) {
+  intentar(() => {
+    plazaAdmin.rechazar(id, (motivo.value[id] ?? '').trim(), actor.value)
+    delete motivo.value[id]
+  }, 'Publicación rechazada')
+}
 
 // --- Fase 2 ---
 const publicadasLista = computed(() => (version.value, plazaAdmin.publicadas()))
@@ -37,31 +60,81 @@ function vecinoComenta() {
   }
 }
 
-function intentar(accion: () => void, exito: string) {
-  try {
-    accion()
-    toasts.mostrar(exito)
-  } catch (e) {
-    toasts.mostrar(mensajeDe(e), 'error')
-  }
+// --- Fase 3: denuncias (CU-106) ---
+const denuncias = computed(() => (version.value, plazaModeracionSim.denuncias()))
+const claveDe = (g: DenunciasAgrupadasPlaza) => `${g.tipoObjetivo}:${g.objetivoId}`
+const motivoDenuncia = ref<Record<string, string>>({})
+const textoDe = (g: DenunciasAgrupadasPlaza) => (g.comentario ? g.comentario.texto : (g.publicacion.titulo ?? g.publicacion.texto))
+const autorDe = (g: DenunciasAgrupadasPlaza) => (g.comentario ? g.comentario.autor : g.publicacion.autor)
+const motivosDe = (g: DenunciasAgrupadasPlaza) =>
+  (Object.entries(g.motivos) as [MotivoDenunciaPlaza, number][]).map(([m, n]) => `${MOTIVO_DENUNCIA[m]} (${n})`).join(' · ')
+
+function restablecer(g: DenunciasAgrupadasPlaza) {
+  intentar(() => plazaModeracionSim.restablecer(g.tipoObjetivo, g.objetivoId, actor.value), g.oculto ? 'Restablecida' : 'Denuncias descartadas')
+}
+function ocultar(g: DenunciasAgrupadasPlaza) {
+  intentar(() => plazaModeracionSim.ocultar(g.tipoObjetivo, g.objetivoId, (motivoDenuncia.value[claveDe(g)] ?? '').trim(), actor.value), 'Oculta')
+}
+function retirar(g: DenunciasAgrupadasPlaza, sancion?: TipoSancionPlaza) {
+  const m = (motivoDenuncia.value[claveDe(g)] ?? '').trim()
+  intentar(
+    () => {
+      plazaModeracionSim.retirar(g.tipoObjetivo, g.objetivoId, m, actor.value)
+      if (sancion && g.autorUsuarioId) plazaModeracionSim.sancionar(g.autorUsuarioId, sancion, m, actor.value, g.publicacion.id)
+      delete motivoDenuncia.value[claveDe(g)]
+    },
+    sancion ? `Retirada y autor sancionado (${TIPO_SANCION[sancion]})` : 'Retirada',
+  )
 }
 
-function aprobar(id: string) {
-  intentar(() => plazaAdmin.aprobar(id, actor.value), 'Publicación aprobada')
-}
-
-function rechazar(id: string) {
+const paraDenunciar = ref('')
+function vecinosDenuncian() {
+  const id = paraDenunciar.value || publicadasLista.value[0]?.id
+  if (!id) return
   intentar(() => {
-    plazaAdmin.rechazar(id, (motivo.value[id] ?? '').trim(), actor.value)
-    delete motivo.value[id]
-  }, 'Publicación rechazada')
+    const n = plazaModeracionSim.vecinosDenuncian(id)
+    if (!n) throw new Error('Ya la denunciaron todos los vecinos bot')
+  }, 'Los vecinos la denunciaron')
+}
+
+// --- Fase 3: cuentas y sanciones (CU-111, RN-85) ---
+const buscar = ref('')
+const cuentas = computed(() => (version.value, plazaModeracionSim.cuentas(buscar.value)))
+const motivoSancion = ref<Record<string, string>>({})
+function sancionar(usuarioId: string, tipo: TipoSancionPlaza) {
+  intentar(() => {
+    plazaModeracionSim.sancionar(usuarioId, tipo, (motivoSancion.value[usuarioId] ?? '').trim(), actor.value)
+    delete motivoSancion.value[usuarioId]
+  }, `Sanción de ${TIPO_SANCION[tipo]}`)
+}
+function levantar(sancionId: string) {
+  intentar(() => plazaModeracionSim.levantar(sancionId, actor.value), 'Sanción levantada')
+}
+
+// --- Fase 3: palabras prohibidas y bitácora ---
+const palabras = ref('')
+const palabrasGuardadas = computed(() => (version.value, plazaModeracionSim.palabras()))
+watch(palabrasGuardadas, (l) => (palabras.value = l.join('\n')), { immediate: true })
+function guardarPalabras() {
+  intentar(() => plazaModeracionSim.guardarPalabras(palabras.value.split('\n'), actor.value), 'Lista guardada')
+}
+const bitacora = computed(() => (version.value, plazaModeracionSim.bitacora()))
+const ACCION: Record<string, string> = {
+  aprobar: 'aprobó',
+  rechazar: 'rechazó',
+  ocultar: 'ocultó',
+  restablecer: 'restableció',
+  retirar: 'retiró',
+  sancionar: 'sancionó',
+  levantar_sancion: 'levantó la sanción de',
+  palabras: 'cambió la lista de palabras',
 }
 </script>
 
 <template>
   <section class="tarjeta p-4">
     <h2 class="font-bold">La Plaza · CU-89 en adelante</h2>
-    <p class="mt-1 text-xs text-stone-500">{{ publicadas }} publicadas · {{ pendientes.length }} en revisión</p>
+    <p class="mt-1 text-xs text-stone-500">{{ publicadas }} publicadas · {{ pendientes.length }} en revisión · {{ denuncias.length }} con denuncias</p>
 
     <label class="mt-3 block text-sm font-semibold" for="plaza-actor">Actuar como</label>
     <select id="plaza-actor" v-model="actor" class="mt-1 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
@@ -91,7 +164,85 @@ function rechazar(id: string) {
       </div>
     </article>
 
-    <h3 class="mt-4 text-sm font-semibold">Un vecino comenta · CU-98</h3>
+    <h3 class="mt-5 text-sm font-semibold">Denuncias · CU-106</h3>
+    <p class="mt-1 text-xs text-stone-500">Con 3 denuncias de personas distintas se oculta sola (RN-77). Restablecer descarta las denuncias; retirar las acepta y devuelve al autor a Nuevo (RN-70).</p>
+    <p v-if="!denuncias.length" class="mt-1 text-sm text-stone-500">No hay denuncias abiertas.</p>
+    <article
+      v-for="g in denuncias"
+      :key="claveDe(g)"
+      class="mt-2 rounded-lg border p-3"
+      :class="g.oculto ? 'border-amber-300 bg-amber-50/50' : 'border-stone-200'"
+      :aria-label="`Denuncias de ${g.tipoObjetivo === 'comentario' ? 'un comentario' : 'una publicación'} de ${autorDe(g).nombre}`"
+    >
+      <div class="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+        <UiBadge :tono="g.oculto ? 'alerta' : 'neutro'">{{ g.tipoObjetivo === 'comentario' ? 'Comentario' : NOMBRE_SECCION[g.publicacion.seccion] }}{{ g.oculto ? ' · oculto' : '' }}</UiBadge>
+        <span>{{ autorDe(g).nombre }} · {{ g.total }} denuncia(s)</span>
+      </div>
+      <p class="mt-1 line-clamp-3 text-sm">{{ textoDe(g) }}</p>
+      <p class="mt-1 text-xs text-stone-600">{{ motivosDe(g) }}</p>
+      <p v-for="(d, i) in g.detalles" :key="i" class="mt-0.5 text-xs text-stone-500 italic">"{{ d }}"</p>
+      <input
+        v-model="motivoDenuncia[claveDe(g)]"
+        :aria-label="`Motivo para ${autorDe(g).nombre}`"
+        placeholder="Motivo para ocultar o retirar"
+        class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base"
+      />
+      <div class="mt-2 flex flex-wrap gap-2">
+        <UiButton tamano="sm" variante="secundario" @click="restablecer(g)">{{ g.oculto ? 'Restablecer' : 'Descartar' }}</UiButton>
+        <UiButton v-if="!g.oculto" tamano="sm" variante="secundario" :disabled="!motivoDenuncia[claveDe(g)]?.trim()" @click="ocultar(g)">Ocultar</UiButton>
+        <UiButton tamano="sm" variante="peligro" :disabled="!motivoDenuncia[claveDe(g)]?.trim()" @click="retirar(g)">Retirar</UiButton>
+        <UiButton v-if="g.autorUsuarioId" tamano="sm" variante="peligro" :disabled="!motivoDenuncia[claveDe(g)]?.trim()" @click="retirar(g, 'siete_dias')">
+          Retirar y sancionar 7 días
+        </UiButton>
+      </div>
+    </article>
+
+    <h3 class="mt-5 text-sm font-semibold">Escenario: denuncias</h3>
+    <p class="mt-1 text-xs text-stone-500">Los vecinos bot denuncian la publicación elegida hasta que se oculta sola.</p>
+    <select v-model="paraDenunciar" aria-label="Publicación para denunciar" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
+      <option value="">La más reciente</option>
+      <option v-for="p in publicadasLista" :key="p.id" :value="p.id">{{ p.texto.slice(0, 60) }}</option>
+    </select>
+    <UiButton class="mt-2" tamano="sm" variante="secundario" @click="vecinosDenuncian">Los vecinos la denuncian</UiButton>
+
+    <h3 class="mt-5 text-sm font-semibold">Cuentas y sanciones · CU-111</h3>
+    <p class="mt-1 text-xs text-stone-500">El moderador sanciona 1 o 7 días; la permanente es del administrador (RN-85). La cuenta de DomiApp sigue activa.</p>
+    <input v-model="buscar" aria-label="Buscar cuenta" placeholder="Nombre o celular (vacío: cuentas de prueba)" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base" />
+    <article v-for="c in cuentas" :key="c.id" class="mt-2 rounded-lg border border-stone-200 p-3" :aria-label="`Cuenta de ${c.nombre}`">
+      <p class="text-sm font-semibold">{{ c.nombre }}</p>
+      <p class="text-xs text-stone-500">
+        {{ c.rolCuenta }} · {{ c.nivel }} · {{ c.aprobadas }} aprobadas<template v-if="c.verificacion !== 'ninguna'"> · {{ c.verificacion }}</template>
+        <template v-if="c.rolPlaza !== 'usuario'"> · {{ c.rolPlaza }}</template> · {{ c.aceptoReglas ? 'aceptó las reglas' : 'sin aceptar reglas' }}
+      </p>
+      <p v-if="c.sancion" class="mt-1 flex flex-wrap items-center gap-2 text-xs text-rose-800">
+        Sancionada {{ hastaSancion(c.sancion) }} ({{ c.sancion.motivo }})
+        <UiButton tamano="sm" variante="secundario" @click="levantar(c.sancion.id)">Levantar</UiButton>
+      </p>
+      <template v-else-if="c.rolPlaza !== 'admin'">
+        <input v-model="motivoSancion[c.id]" :aria-label="`Motivo de la sanción de ${c.nombre}`" placeholder="Motivo de la sanción" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base" />
+        <div class="mt-2 flex flex-wrap gap-2">
+          <UiButton tamano="sm" variante="peligro" :disabled="!motivoSancion[c.id]?.trim()" @click="sancionar(c.id, 'un_dia')">1 día</UiButton>
+          <UiButton tamano="sm" variante="peligro" :disabled="!motivoSancion[c.id]?.trim()" @click="sancionar(c.id, 'siete_dias')">7 días</UiButton>
+          <UiButton v-if="esAdmin" tamano="sm" variante="peligro" :disabled="!motivoSancion[c.id]?.trim()" @click="sancionar(c.id, 'permanente')">Permanente</UiButton>
+        </div>
+      </template>
+    </article>
+
+    <h3 class="mt-5 text-sm font-semibold">Palabras prohibidas</h3>
+    <p class="mt-1 text-xs text-stone-500">Una por línea (también frases). Se comparan sin tildes ni letras repetidas. Solo el administrador la cambia.</p>
+    <textarea v-model="palabras" aria-label="Palabras prohibidas" rows="6" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base" />
+    <UiButton class="mt-2" tamano="sm" variante="secundario" :disabled="!esAdmin" @click="guardarPalabras">Guardar lista</UiButton>
+
+    <h3 class="mt-5 text-sm font-semibold">Bitácora</h3>
+    <p v-if="!bitacora.length" class="mt-1 text-sm text-stone-500">Todavía no hay acciones de moderación.</p>
+    <ul v-else class="mt-1 flex flex-col gap-1 text-xs text-stone-600" aria-label="Bitácora de moderación">
+      <li v-for="a in bitacora" :key="a.id">
+        <span class="text-stone-400">{{ fechaHora(a.creadaEn) }}</span> · {{ a.quien }} {{ ACCION[a.accion] ?? a.accion }} {{ a.tipoObjetivo === 'palabras' ? '' : a.tipoObjetivo
+        }}<template v-if="a.motivo"> ({{ a.motivo }})</template>
+      </li>
+    </ul>
+
+    <h3 class="mt-5 text-sm font-semibold">Un vecino comenta · CU-98</h3>
     <p class="mt-1 text-xs text-stone-500">Un vecino bot comenta la publicación elegida. Si es de la cuenta con la que entraste, te llega el aviso.</p>
     <select v-model="paraComentar" aria-label="Publicación para comentar" class="mt-2 w-full rounded-lg bg-stone-100 px-3 py-2 text-base">
       <option value="">La más reciente</option>

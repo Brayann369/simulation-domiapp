@@ -460,7 +460,7 @@ Total estimado: **12 semanas** para una persona (estimación, se ajusta al cerra
 | 4 | V7 | CU-30, 35, 36, 38, 40 (domiciliario), 55, 56, 69, 71 | CU-37, 39, 40 (negocio), 68, 70 |
 | 5 | V8 | CU-57, 58, 31 (usuario), 59 y 60 (efectos), 61 (estado) | CU-62 |
 | 6 | V9 | CU-72 a 86 | CU-87, 88 (administrador); el negocio publica y contrata |
-| 7 | V10 | Fase 1: CU-89 a 95. Fase 2: CU-98 a 100 | CU-105 (moderador desde `/sim`); CU-114 (avisos de comentarios) |
+| 7 | V10 | Fase 1: CU-89 a 95. Fase 2: CU-98 a 100. Fase 3: CU-91, CU-103 | CU-105, CU-106 y CU-111 (moderador desde `/sim`); CU-113 (ocultar por denuncias); CU-114 (avisos de comentarios) |
 
 **Fuera de alcance** (apps del negocio y del administrador): CU-09, CU-41, CU-42 (el negocio llega sembrado) y CU-63 (reportes). De Trabajos (P12): el registro de vendedores sin local de RN-66 (que depende de CU-09) y el registro asistido de quien no tiene celular inteligente.
 

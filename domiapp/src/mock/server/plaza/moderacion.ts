@@ -5,6 +5,7 @@ import type { PlazaApi } from '@/api/contratos'
 import { ApiError } from '@/api/errores'
 import { transicionar } from '@/domain/rules/plaza/estados'
 import { esModerador, nivelTrasAprobar } from '@/domain/rules/plaza/niveles'
+import { vigentesDe } from '@/domain/rules/plaza/sanciones'
 import type { PerfilPlaza, PublicacionPlaza, Usuario } from '@/domain/types'
 import { leer, type DB } from '../../db'
 import { ahora } from '../../clock'
@@ -38,7 +39,9 @@ export function aprobarPublicacion(db: DB, publicacionId: string, moderadorId: s
   const perfil = perfilOCrear(db, p.autor)
   perfil.publicacionesAprobadas += 1
   const antes = perfil.nivel
-  perfil.nivel = nivelTrasAprobar(perfil.nivel, perfil.publicacionesAprobadas, [], t)
+  // RN-69: sin sanción vigente.
+  const sanciones = p.autor.tipo === 'usuario' ? vigentesDe(db.plazaSanciones, p.autor.id, t) : []
+  perfil.nivel = nivelTrasAprobar(perfil.nivel, perfil.publicacionesAprobadas, sanciones, t)
   registrarAccion(db, { moderadorId, accion: 'aprobar', tipoObjetivo: 'publicacion', objetivoId: p.id }, t)
   if (p.autor.tipo === 'usuario') {
     notificar(db, p.autor.id, { tipo: 'plaza', titulo: 'Tu publicación ya está en La Plaza', texto: resumen(p), ir: { name: 'plaza-publicacion', params: { id: p.id } } }, t)

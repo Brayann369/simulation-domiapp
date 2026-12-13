@@ -14,6 +14,8 @@ import { baseLimpia, otroTelefono } from './preparar'
 async function como(id: string) {
   otroTelefono()
   await api.auth.entrarComoDemo(id)
+  // CU-91 (Fase 3): aquí se prueba publicar; aceptar las reglas se prueba en plaza-moderacion.test.ts.
+  await api.plaza.aceptarReglas()
 }
 
 async function codigoDe(p: Promise<unknown>) {

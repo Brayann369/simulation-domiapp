@@ -76,6 +76,8 @@ const routes: RouteRecordRaw[] = [
   // La página pública para compartir irá en /pl/:id (Fase 2).
   // V10, Fase 2 (CU-100): página pública de una publicación, sin sesión.
   { path: '/pl/:id', name: 'plaza-publica', component: () => import('@/modules/plaza/PaginaPublicaPlazaView.vue'), meta: { publica: true } },
+  // V10, Fase 3 (P13, sección 16): las reglas de La Plaza.
+  { path: '/plaza/reglas', name: 'plaza-reglas', component: () => import('@/modules/plaza/ReglasPlazaView.vue') },
   { path: '/plaza/publicacion/:id', name: 'plaza-publicacion', component: () => import('@/modules/plaza/PublicacionPlazaView.vue') },
   { path: '/plaza/publicar', name: 'plaza-publicar', component: () => import('@/modules/plaza/PublicarPlazaView.vue') },
   { path: '/plaza/mias', name: 'plaza-mias', component: () => import('@/modules/plaza/MisPublicacionesPlazaView.vue') },

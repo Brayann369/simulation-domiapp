@@ -1,14 +1,53 @@
 // V10, La Plaza: acciones del panel PlazaSim (`/sim`). El simulador actúa como el moderador o el
 // administrador sembrados, con las mismas funciones que usa la API (P13, sección 2: "Panel web de
 // administración → PlazaSim").
-import type { PublicacionPlazaVista } from '@/api/contratos'
+import type { DenunciasAgrupadasPlaza, PublicacionPlazaVista, TipoObjetivoModeracion } from '@/api/contratos'
 import { esModerador } from '@/domain/rules/plaza/niveles'
+import { sancionActiva } from '@/domain/rules/plaza/sanciones'
+import type { MotivoDenunciaPlaza, NivelPlaza, RolPlaza, SancionPlaza, TipoSancionPlaza, VerificacionPlaza } from '@/domain/types'
 import { leer } from '../../db'
 import { ahora } from '../../clock'
 import { copia, escribir } from '../util'
 import { aprobarPublicacion, pendientesDe, rechazarPublicacion } from './moderacion'
-import { autorUsuario, vista } from './nucleo'
+import { autorUsuario, perfilLectura, vista } from './nucleo'
 import { comentarComo } from './interaccion'
+import {
+  bitacoraDe,
+  denunciarComo,
+  denunciasAgrupadas,
+  guardarPalabras,
+  levantarSancionDe,
+  nombreModerador,
+  ocultarContenido,
+  restablecerContenido,
+  retirarContenido,
+  sancionarUsuario,
+} from './denuncias'
+
+/** Fila de la sección Cuentas de PlazaSim. */
+export interface CuentaPlazaSim {
+  id: string
+  nombre: string
+  celular: string
+  rolCuenta: string
+  nivel: NivelPlaza
+  verificacion: VerificacionPlaza
+  rolPlaza: RolPlaza
+  aprobadas: number
+  aceptoReglas: boolean
+  sancion?: SancionPlaza
+  totalSanciones: number
+}
+
+export interface AccionBitacoraSim {
+  id: string
+  quien: string
+  accion: string
+  tipoObjetivo: string
+  objetivoId: string
+  motivo?: string
+  creadaEn: number
+}
 
 export interface ModeradorPlaza {
   id: string
@@ -30,7 +69,7 @@ export const plazaAdmin = {
   pendientes(): PublicacionPlazaVista[] {
     const db = leer()
     const t = ahora()
-    return copia(pendientesDe(db).map((p) => vista(db, p, { moderador: true }, t)))
+    return copia(pendientesDe(db).map((p) => vista(db, p, { moderador: true, sancionado: false }, t)))
   },
 
   aprobar(publicacionId: string, moderadorId: string) {
@@ -59,6 +98,90 @@ export const plazaAdmin = {
       const texto = COMENTARIOS_VECINO[Math.floor(Math.random() * COMENTARIOS_VECINO.length)]!
       comentarComo(db, autorUsuario(vecino), publicacionId, texto, undefined, ahora())
       return db.usuarios.find((u) => u.id === vecino)?.nombre ?? vecino
+    })
+  },
+}
+
+// --- Fase 3 (CU-103, CU-106, CU-111) ---
+export const plazaModeracionSim = {
+  denuncias(): DenunciasAgrupadasPlaza[] {
+    return copia(denunciasAgrupadas(leer(), ahora()))
+  },
+  ocultar(tipo: TipoObjetivoModeracion, id: string, motivo: string, actor: string) {
+    escribir((db) => ocultarContenido(db, tipo, id, motivo, actor, ahora()))
+  },
+  restablecer(tipo: TipoObjetivoModeracion, id: string, actor: string) {
+    escribir((db) => restablecerContenido(db, tipo, id, actor, ahora()))
+  },
+  retirar(tipo: TipoObjetivoModeracion, id: string, motivo: string, actor: string) {
+    escribir((db) => retirarContenido(db, tipo, id, motivo, actor, ahora()))
+  },
+  sancionar(usuarioId: string, tipo: TipoSancionPlaza, motivo: string, actor: string, publicacionId?: string) {
+    escribir((db) => sancionarUsuario(db, usuarioId, tipo, motivo, actor, ahora(), publicacionId))
+  },
+  levantar(sancionId: string, actor: string) {
+    escribir((db) => levantarSancionDe(db, sancionId, actor, ahora()))
+  },
+
+  /** Cuentas por nombre o celular (las de prueba primero si no se escribe nada). */
+  cuentas(texto: string, limite = 8): CuentaPlazaSim[] {
+    const db = leer()
+    const t = ahora()
+    const q = texto.trim().toLowerCase()
+    const demo = ['c-basico', 'c-verificado', 'c-oficio', 'p-01']
+    const lista = q
+      ? db.usuarios.filter((u) => u.nombre.toLowerCase().includes(q) || u.celular.includes(q.replace(/\s/g, '')))
+      : demo.map((id) => db.usuarios.find((u) => u.id === id)).filter((u) => u !== undefined)
+    return copia(
+      lista.slice(0, limite).map((u) => {
+        const perfil = perfilLectura(db, autorUsuario(u.id))
+        return {
+          id: u.id,
+          nombre: u.nombre,
+          celular: u.celular,
+          rolCuenta: u.rol,
+          nivel: perfil.nivel,
+          verificacion: perfil.verificacion,
+          rolPlaza: perfil.rol,
+          aprobadas: perfil.publicacionesAprobadas,
+          aceptoReglas: Boolean(perfil.aceptoReglasEn),
+          sancion: sancionActiva(db.plazaSanciones, u.id, t),
+          totalSanciones: db.plazaSanciones.filter((s) => s.usuarioId === u.id).length,
+        }
+      }),
+    )
+  },
+
+  bitacora(limite = 30): AccionBitacoraSim[] {
+    const db = leer()
+    return copia(
+      bitacoraDe(db)
+        .slice(0, limite)
+        .map((a) => ({ id: a.id, quien: nombreModerador(db, a.moderadorId), accion: a.accion, tipoObjetivo: a.tipoObjetivo, objetivoId: a.objetivoId, motivo: a.motivo, creadaEn: a.creadaEn })),
+    )
+  },
+
+  palabras(): string[] {
+    return copia(leer().plazaPalabras)
+  },
+  guardarPalabras(lista: string[], actor: string): string[] {
+    return escribir((db) => copia(guardarPalabras(db, lista, actor, ahora())))
+  },
+
+  /** Escenario "Denuncias" (P13, sección 17): vecinos bot denuncian hasta que se oculta sola. */
+  vecinosDenuncian(publicacionId: string, motivo: MotivoDenunciaPlaza = 'spam'): number {
+    return escribir((db) => {
+      const pub = db.plazaPublicaciones.find((p) => p.id === publicacionId)
+      const autorId = pub?.autor.tipo === 'usuario' ? pub.autor.id : undefined
+      let n = 0
+      for (const id of VECINOS) {
+        if (id === autorId || !db.usuarios.some((u) => u.id === id)) continue
+        if (db.plazaDenuncias.some((d) => d.objetivoId === publicacionId && d.denuncianteId === id)) continue
+        const r = denunciarComo(db, id, { tipoObjetivo: 'publicacion', objetivoId: publicacionId, motivo }, ahora())
+        n++
+        if (r.oculto) break
+      }
+      return n
     })
   },
 }

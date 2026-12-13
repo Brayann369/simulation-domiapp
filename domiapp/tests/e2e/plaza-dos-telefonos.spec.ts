@@ -18,6 +18,8 @@ test('la Nueva queda en revisión, se aprueba desde el simulador y la Confiable 
   await entrarComo(laura, 'Cliente básico')
   await laura.goto('/c/plaza?seccion=comunidad')
   await laura.getByRole('button', { name: 'Publicar en Comunidad' }).click()
+  // CU-91 (fase 3): antes de la primera publicación acepta las reglas.
+  await laura.getByRole('dialog').getByRole('button', { name: 'Acepto las reglas' }).click()
   await expect(laura.getByText('Quedará en revisión')).toBeVisible()
   await laura.getByRole('button', { name: 'Preguntas', exact: true }).click()
   await laura.getByLabel('Texto').fill(pregunta)

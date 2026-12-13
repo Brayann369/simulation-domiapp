@@ -12,14 +12,26 @@ import {
   recortar,
   resolverPadre,
   totalVisibles,
+  transicionarComentario,
 } from '@/domain/rules/plaza/comentarios'
+import { yaDenuncio } from '@/domain/rules/plaza/denuncias'
 import { nombreCategoria } from '@/domain/rules/plaza/validacion'
 import type { AutorPlaza, ComentarioPlaza, PublicacionPlaza } from '@/domain/types'
 import { leer, nuevoId, type DB } from '../../db'
 import { ahora } from '../../clock'
 import { notificar } from '../notificar'
 import { copia, escribir, red, usuarioDeSesion } from '../util'
-import { autorUsuario, autorVista, mismoAutor, miradaDe, nombreMunicipio, publicacionVisible, type Mirada } from './nucleo'
+import {
+  autorUsuario,
+  autorVista,
+  exigirSinSancion,
+  exigirTextoPermitido,
+  mismoAutor,
+  miradaDe,
+  nombreMunicipio,
+  publicacionVisible,
+  type Mirada,
+} from './nucleo'
 
 /** Dominio de la página pública. En el simulador, la misma SPA. */
 function origen(): string {
@@ -29,32 +41,43 @@ function origen(): string {
 export const rutaPublica = (publicacionId: string) => `/pl/${publicacionId}`
 
 function comentarioVista(db: DB, c: ComentarioPlaza, pub: PublicacionPlaza, m: Mirada, respuestas: ComentarioPlaza[] = []): ComentarioPlazaVista {
-  const propio = Boolean(m.usuarioId) && c.autor.tipo === 'usuario' && c.autor.id === m.usuarioId
+  const propio = esPropio(c, m)
   const visible = c.estado === 'visible'
+  // Lo oculto solo lo ve su autor (con el motivo); para los demás no sale o queda como "eliminado".
+  const seVe = visible || (c.estado === 'oculto' && propio)
+  const yaDenuncie = Boolean(m.usuarioId) && yaDenuncio(db.plazaDenuncias, 'comentario', c.id, m.usuarioId!)
+  const participa = Boolean(m.usuarioId) && !m.sancionado && admiteInteraccion(pub)
   return {
     id: c.id,
     padreId: c.padreId,
-    estado: visible ? 'visible' : 'eliminado',
-    autor: visible ? autorVista(db, c.autor) : undefined,
-    texto: visible ? c.texto : '',
+    estado: seVe ? c.estado : 'eliminado',
+    motivoEstado: seVe && !visible ? c.motivoEstado : undefined,
+    autor: seVe ? autorVista(db, c.autor) : undefined,
+    texto: seVe ? c.texto : '',
     creadoEn: c.creadoEn,
     propio,
-    delAutor: visible && mismoAutor(c.autor, pub.autor),
+    delAutor: seVe && mismoAutor(c.autor, pub.autor),
+    yaDenuncie,
     puede: {
-      responder: visible && Boolean(m.usuarioId) && admiteInteraccion(pub),
-      eliminar: visible && propio,
+      responder: visible && participa,
+      eliminar: seVe && propio,
+      denunciar: visible && participa && !propio && !yaDenuncie,
     },
     respuestas: respuestas.map((r) => comentarioVista(db, r, pub, m)),
   }
 }
+
+const esPropio = (c: ComentarioPlaza, m: Mirada) => Boolean(m.usuarioId) && c.autor.tipo === 'usuario' && c.autor.id === m.usuarioId
 
 /** CU-98 (dentro de `escribir`). Valida, guarda, sube el contador y avisa (CU-114). */
 export function comentarComo(db: DB, autor: AutorPlaza, publicacionId: string, texto: string, padreId: string | undefined, t: number): ComentarioPlaza {
   const pub = db.plazaPublicaciones.find((p) => p.id === publicacionId)
   if (!pub) throw new ApiError('no_encontrado', 'Esta publicación no está disponible')
   if (!admiteInteraccion(pub)) throw new ApiError('no_permitido', 'Solo se puede comentar en publicaciones que están en La Plaza')
+  exigirSinSancion(db, autor, 'comentar', t)
   const error = errorComentario(texto)
   if (error) throw new ApiError('datos_invalidos', error)
+  exigirTextoPermitido(db, texto)
   const padre = padreId ? db.plazaComentarios.find((c) => c.id === padreId) : undefined
   const resuelto = resolverPadre(padre, padreId, publicacionId)
   if (!resuelto.ok) throw new ApiError('no_encontrado', resuelto.error)
@@ -99,7 +122,8 @@ export const plazaInteraccionMock: Pick<PlazaApi, 'comentarios' | 'comentar' | '
     const u = usuarioDeSesion(db)
     const mirada = miradaDe(db, u.id)
     const pub = publicacionVisible(db, publicacionId, mirada)
-    return copia(hilos(db.plazaComentarios, pub.id).map((h) => comentarioVista(db, h.comentario, pub, mirada, h.respuestas)))
+    const seVe = (c: ComentarioPlaza) => c.estado === 'visible' || (c.estado === 'oculto' && esPropio(c, mirada))
+    return copia(hilos(db.plazaComentarios, pub.id, seVe).map((h) => comentarioVista(db, h.comentario, pub, mirada, h.respuestas)))
   },
 
   async comentar(publicacionId, texto, padreId) {
@@ -120,8 +144,8 @@ export const plazaInteraccionMock: Pick<PlazaApi, 'comentarios' | 'comentar' | '
       const c = db.plazaComentarios.find((x) => x.id === comentarioId)
       if (!c || c.estado === 'eliminado') throw new ApiError('no_encontrado', 'Ese comentario ya no existe')
       if (c.autor.tipo !== 'usuario' || c.autor.id !== u.id) throw new ApiError('no_permitido', 'Solo quien lo escribió puede eliminarlo')
-      c.estado = 'eliminado'
-      c.eliminadoEn = ahora()
+      // El autor lo elimina en cualquier momento, también si está oculto (RN-87: el texto se conserva).
+      Object.assign(c, transicionarComentario(c, 'eliminar', 'autor', ahora()))
       const pub = db.plazaPublicaciones.find((p) => p.id === c.publicacionId)
       if (pub) pub.totalComentarios = totalVisibles(db.plazaComentarios, pub.id)
     })

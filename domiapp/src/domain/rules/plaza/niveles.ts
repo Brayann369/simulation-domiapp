@@ -5,7 +5,7 @@ import type { EstadoPublicacionPlaza, NivelPlaza, PerfilPlaza, SeccionPlaza } fr
 
 const P = CONFIG.plaza
 
-/** Lo mínimo de una sanción para saber si está vigente (las sanciones llegan en la Fase 3). */
+/** Lo mínimo de una sanción para saber si está vigente (las de La Plaza están en sanciones.ts). */
 export interface SancionParaNivel {
   desde: number
   /** null = permanente */

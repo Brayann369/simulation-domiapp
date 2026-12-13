@@ -55,7 +55,10 @@ El evento `cambio` se divide en eventos por recurso. La implementación HTTP de 
 | `plaza-comentario:nuevo` | `publicacionId`, `comentario: ComentarioPlazaVista` | quien tiene abierta la publicación (canal `plaza-publicacion:{id}`) | CU-98: el comentario o la respuesta aparece sin recargar. El aviso al autor va por `notificacion:nueva` |
 | `plaza-comentario:eliminado` | `publicacionId`, `comentarioId` | quien tiene abierta la publicación | quitarlo o dejar "Este comentario fue eliminado" |
 | `plaza-megusta:actualizado` | `publicacionId`, `total` | quien tiene abierto el feed o la publicación | CU-99: el contador sin recargar (el Me gusta no notifica) |
-| `plaza-perfil:actualizado` | `perfil: MiPerfilPlaza` | el autor | pasa a Confiable al llegar a 3 aprobadas (RN-69) |
+| `plaza-perfil:actualizado` | `perfil: MiPerfilPlaza` | el autor | pasa a Confiable al llegar a 3 aprobadas (RN-69); desde la fase 3 también al aceptar las reglas, al recibir o levantarse una sanción (`sancion`) y al volver a Nueva por un retiro (RN-70). Con sanción, la pantalla abierta cambia el formulario por el aviso sin recargar |
+| `plaza-contenido:oculto` | `tipo: 'publicacion' \| 'comentario'`, `id`, `publicacionId` | quien tiene abierto el feed o la publicación | CU-113: al llegar a 3 denuncias, o cuando un moderador lo oculta o lo retira, sale de la vista sin recargar (el autor lo sigue viendo con el aviso) |
+| `plaza-contenido:restablecido` | `tipo`, `id`, `publicacionId` | quien tiene abierto el feed o la publicación | CU-106: vuelve a mostrarse |
+| `plaza-denuncia:nueva` | `tipo`, `id`, `total` | los moderadores del municipio (canal `plaza-moderacion:{municipioId}`) | CU-106: la cola de denuncias se actualiza sin recargar |
 | `perfil-trabajador:actualizado` | `perfil: MiPerfilTrabajador` | el trabajador | verificación aprobada, "Disponible hoy" apagado, oficio unido o rechazado, oculto por reportes (CU-72 a CU-74, CU-87) |
 
 ### Eventos app → servidor
@@ -64,7 +67,7 @@ El evento `cambio` se divide en eventos por recurso. La implementación HTTP de 
 | --- | --- | --- | --- |
 | `ubicacion` | `punto`, `precision`, `rumbo?`, `en` | prestador en turno o activo | cada 5–10 s en servicio, cada 30 s esperando; en segundo plano lo manda el servicio de ubicación nativo |
 | `presencia` | — | cualquier usuario con sesión | hoy `mock/presencia.ts` (latido de 5 s que impide que los bots actúen por un usuario real); en producción basta con la conexión abierta |
-| `suscribir` / `desuscribir` | `canal` (`servicio:{id}`, `mapa:{municipioId}`, `plaza:{municipioId}:{seccion}`, `plaza-publicacion:{id}`) | la pantalla que lo necesita | para no mandar ubicaciones a quien no está mirando |
+| `suscribir` / `desuscribir` | `canal` (`servicio:{id}`, `mapa:{municipioId}`, `plaza:{municipioId}:{seccion}`, `plaza-publicacion:{id}`, `plaza-moderacion:{municipioId}`) | la pantalla que lo necesita | para no mandar ubicaciones a quien no está mirando |
 | `pong` | — | todos | latido |
 
 Todo lo que cambia datos (aceptar, validar código, enviar mensaje…) sigue yendo por REST (`contratos-api.md`): el WebSocket solo avisa.
